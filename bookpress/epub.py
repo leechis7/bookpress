@@ -10,6 +10,9 @@ from urllib.parse import unquote
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
+from .images import optimize_image
+
+
 _MIMETYPE = b"application/epub+zip"
 _CONTAINER = "META-INF/container.xml"
 _ENCRYPTION = "META-INF/encryption.xml"
@@ -17,6 +20,7 @@ _FONT_OBFUSCATION = {
     "http://www.idpf.org/2008/embedding",
     "http://ns.adobe.com/pdf/enc#RC",
 }
+_IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def _read_xml(book: ZipFile, name: str) -> ElementTree.Element:
@@ -77,7 +81,7 @@ def _validate(book: ZipFile, entries: list[ZipInfo]) -> None:
         raise ValueError("EPUB의 패키지 문서를 찾을 수 없습니다.")
 
 
-def _write_entry(book: ZipFile, output: ZipFile, item: ZipInfo) -> None:
+def _write_entry(book: ZipFile, output: ZipFile, item: ZipInfo, mode: str) -> None:
     # ZipFile mutates the ZipInfo it writes. Keep the input's offsets and CRC intact.
     info = copy(item)
     if item.filename == "mimetype":
@@ -91,12 +95,20 @@ def _write_entry(book: ZipFile, output: ZipFile, item: ZipInfo) -> None:
             shutil.copyfileobj(source, target, length=1024 * 1024)
         return
     data = book.read(item)
+    if mode != "lossless" and item.filename.lower().endswith(_IMAGE_SUFFIXES):
+        candidate = optimize_image(data, mode)
+        # A smaller JPEG can still take more space in the ZIP, especially for covers.
+        if len(candidate) < len(data) and (
+            len(candidate) < item.compress_size
+            or len(zlib.compress(candidate, level=9, wbits=-15)) < item.compress_size
+        ):
+            data = candidate
     method = ZIP_DEFLATED if data else ZIP_STORED
     output.writestr(info, data, compress_type=method, compresslevel=9)
 
 
 def compress_epub(
-    source: Path, destination: Path, progress: Callable[[int, int], None]
+    source: Path, destination: Path, mode: str, progress: Callable[[int, int], None]
 ) -> None:
     try:
         with ZipFile(source) as book:
@@ -107,7 +119,7 @@ def compress_epub(
             with ZipFile(destination, "w") as output:
                 output.comment = book.comment
                 for index, item in enumerate(entries, 1):
-                    _write_entry(book, output, item)
+                    _write_entry(book, output, item, mode)
                     progress(index, len(entries))
     except (BadZipFile, ElementTree.ParseError, zlib.error, NotImplementedError) as exc:
         raise ValueError("EPUB 파일이 손상되었거나 지원하지 않는 형식입니다.") from exc
