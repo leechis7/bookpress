@@ -50,6 +50,16 @@ Linux 실행 스크립트는 프로젝트의 가상 환경, 기본 Python, mise�
 
 ## Windows 실행 파일 만들기
 
+### GitHub Actions
+
+GitHub 저장소에 이 프로젝트를 올린 다음 **Actions → Build Windows EXE → Run workflow**를
+실행합니다. Windows x64 러너에서 테스트·빌드·EXE 검증을 마친 뒤 실행 결과의
+**Artifacts → Bookpress-Windows-x64**에서 ZIP을 내려받습니다. 압축을 풀고
+`Bookpress.exe`를 더블클릭하면 됩니다. ZIP에는 SHA-256 확인 파일도 포함됩니다.
+`v`로 시작하는 태그를 푸시할 때도 빌드하며, 공개 Release 게시 없이 빌드 결과를 30일 보관합니다.
+
+### Windows PC에서 직접 빌드
+
 빌드할 Windows PC에 **64비트 x64 Python 3.11 이상**을 설치하고 프로젝트 폴더의
 `build-windows.cmd`를 두 번 클릭합니다. 처음 빌드할 때는 패키지를 내려받기 위한
 인터넷 연결이 필요합니다. 별도의 `.venv-build` 환경에서 테스트, 패키징, 실행 파일
