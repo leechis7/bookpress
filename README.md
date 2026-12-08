@@ -1,0 +1,98 @@
+# Bookpress
+
+PDF와 EPUB을 컴퓨터에서 압축하는 한국어 데스크톱 프로그램입니다. 파일은 외부로 전송하지 않습니다. 처음 열면 **권장 압축**이 선택됩니다.
+
+## 사용 방법
+
+1. Linux에서 프로젝트 폴더의 `./run.sh`를 실행합니다. 설치가 필요한 경우 아래 설치 절차를 따릅니다.
+2. 파일을 창에 끌어다 놓거나 **파일 선택**을 누릅니다. PDF와 EPUB을 섞어 여러 권 선택할 수 있습니다.
+3. 압축 방식과 저장 위치를 확인하고 **압축 시작**을 누릅니다.
+4. 완료된 행을 두 번 클릭하면 결과 파일이 열립니다. 오류 설명은 상태 칸에 마우스를 올려 확인합니다.
+
+기본 저장 위치는 각 원본 폴더입니다. 예를 들어 `여행.epub`은 `여행_recommended.epub`으로 저장됩니다. 이름이 겹치면 ` (2)`부터 번호를 붙입니다. 용량이 줄지 않으면 사본을 만들지 않고 **원본 유지**로 표시합니다. 일괄 작업을 중지하면 현재 파일까지 처리합니다.
+
+## 압축 기준
+
+| 방식 | 명령행 옵션 | PDF 이미지 목표 | EPUB 이미지 긴 변 | JPEG 품질 설정 |
+|---|---|---:|---:|---:|
+| 무손실 압축 | lossless | 원본 유지 | 원본 유지 | 원본 유지 |
+| 낮은 압축 | light | 240 dpi | 3,200 px | 92 |
+| **권장 압축** | **recommended** | **160 dpi** | **2,048 px** | **82** |
+| 최대 압축 | extreme | 96 dpi | 1,280 px | 58 |
+
+Bookpress의 자체 설정값입니다. JPEG 품질은 인코더에 전달하는 값이며 용량 감소율이나 화질 보존율은 파일마다 달라집니다. 설정은 `bookpress/profiles.py`에서 조정할 수 있습니다.
+
+- **PDF**에서 무손실 모드는 중복 객체를 정리하고 데이터와 글꼴을 압축합니다. 세 가지 손실 모드에서는 컬러와 회색조 이미지도 처리합니다. 본문 텍스트와 벡터를 유지하며 1비트 흑백 스캔은 이미지 재압축에서 제외합니다.
+- **EPUB**에서 무손실 모드는 각 항목의 원래 내용을 그대로 두고 ZIP을 다시 압축합니다. 나머지 모드에서는 JPEG, PNG, WebP를 같은 형식으로 최적화합니다. 작은 아이콘, 애니메이션, 색인 색상 이미지, 64 MiB 또는 4,800만 픽셀 초과 이미지 등은 원래 데이터를 유지합니다. 이미지 자체의 가로·세로 크기에 의존하는 책은 축소 후 배치가 달라질 수 있습니다.
+- 암호화·전자 서명이 감지된 PDF와 DRM·전자 서명이 감지된 EPUB은 건너뜁니다. 표준 글꼴 난독화가 적용된 EPUB은 해당 글꼴을 그대로 복사합니다.
+
+## 다른 컴퓨터에서 설치
+
+Python 3.11 이상과 PyMuPDF, Pillow, PyQt6를 사용합니다. 이 프로젝트를 내려받은 뒤 압축을 풀고 프로젝트 폴더에서 실행합니다.
+
+**Linux 또는 macOS**
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m bookpress
+```
+
+**Windows PowerShell**
+
+```powershell
+py -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m bookpress
+```
+
+Linux 실행 스크립트는 프로젝트의 가상 환경, 기본 Python, mise의 Python 순서로 압축 엔진을 찾습니다. PyQt6를 직접 설치하지 않은 경우 사용 가능한 Calibre의 Qt 환경을 활용합니다.
+
+## Windows 실행 파일 만들기
+
+### GitHub Actions
+
+GitHub 저장소에 이 프로젝트를 올린 다음 **Actions → Build Windows EXE → Run workflow**를
+실행합니다. Windows x64 러너에서 테스트·빌드·EXE 검증을 마친 뒤 실행 결과의
+**Artifacts → Bookpress-Windows-x64**에서 ZIP을 내려받습니다. 압축을 풀고
+`Bookpress.exe`를 더블클릭하면 됩니다. ZIP에는 SHA-256 확인 파일도 포함됩니다.
+`v`로 시작하는 태그를 푸시할 때도 빌드하며, 공개 Release 게시 없이 빌드 결과를 30일 보관합니다.
+
+### Windows PC에서 직접 빌드
+
+빌드할 Windows PC에 **64비트 x64 Python 3.11 이상**을 설치하고 프로젝트 폴더의
+`build-windows.cmd`를 두 번 클릭합니다. 처음 빌드할 때는 패키지를 내려받기 위한
+인터넷 연결이 필요합니다. 별도의 `.venv-build` 환경에서 테스트, 패키징, 실행 파일
+검증을 차례로 수행하며 성공하면 `dist\Bookpress.exe`가 생성됩니다.
+
+생성된 `Bookpress.exe` 한 파일을 Windows PC로 복사해 실행할 수 있습니다.
+사용하는 PC에는 Python이나 Calibre를 설치할 필요가 없습니다. 더블클릭하면
+프로그램 창이 열리며, 처음 실행할 때 내장 파일을 임시 폴더에 풀면서 잠시 걸릴 수 있습니다.
+시작 순간 콘솔 창이 잠깐 보일 수 있습니다.
+
+PowerShell에서 빌드하려면:
+
+```powershell
+py -3 -m venv .venv-build
+.\.venv-build\Scripts\python.exe -m pip install -r requirements-build.txt
+.\.venv-build\Scripts\python.exe scripts\build_windows.py
+```
+
+빌드 검증은 PDF·EPUB의 네 가지 압축 방식, 한글과 공백이 있는 경로, 원본 보존,
+오류 후 다음 파일 처리, GUI와 EXE 압축 작업 간 진행률·결과 전달을 확인합니다.
+실제 Windows 화면의 표시 상태는 생성된 EXE를 열어 확인하세요.
+
+PyInstaller는 대상 운영체제에서 빌드해야 하므로 이 Windows 빌드는 Windows에서 실행합니다.
+압축 작업의 표준 출력을 유지하기 위해 `--windowed` 대신 콘솔 자동 숨김을 사용합니다.
+참고: [PyInstaller 빌드 환경](https://www.pyinstaller.org/en/stable/),
+[콘솔 숨김 옵션](https://www.pyinstaller.org/en/stable/usage.html#cmdoption-hide-console).
+
+## 명령행
+
+```sh
+./run.sh "소설.epub" "연구 자료.pdf"
+./run.sh --mode lossless --output-dir ./압축본 "원본.pdf"
+./run.sh -m extreme -o ./압축본 "화보.epub"
+```
+
+가상 환경에서 `python -m bookpress` 뒤에 같은 옵션을 붙일 수 있습니다. 하나라도 오류가 발생하면 나머지 파일을 처리한 뒤 종료 코드 1을 반환합니다. 테스트는 프로젝트 폴더에서 `python -m unittest discover -s tests -v`로 실행합니다.
