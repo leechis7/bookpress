@@ -16,9 +16,11 @@ from PyQt6.QtWidgets import (
 ROOT = Path(__file__).resolve().parent.parent
 if __package__ == "bookpress":
     from .profiles import DEFAULT_MODE, PROFILES
+    from .runtime import worker_command
 else:  # Calibre's bundled Qt is also usable without installing PyQt6.
     sys.path.insert(0, str(ROOT))
     from bookpress.profiles import DEFAULT_MODE, PROFILES
+    from bookpress.runtime import worker_command
 
 TEAL = "#086857"
 INK = "#172e2c"
@@ -177,7 +179,7 @@ class Window(QWidget):
         self.process.errorOccurred.connect(self.process_error)
         self.process.setWorkingDirectory(str(ROOT))
         env = QProcessEnvironment.systemEnvironment()
-        if getattr(sys, "frozen", False) or "calibre" in sys.executable.lower():
+        if not getattr(sys, "frozen", False) and "calibre" in sys.executable.lower():
             env.remove("LD_LIBRARY_PATH")
             env.remove("PYTHONHOME")
         env.insert("PYTHONDONTWRITEBYTECODE", "1")
@@ -418,11 +420,12 @@ class Window(QWidget):
         self.table.scrollToItem(self.row)
         self.row.setText(3, "압축 중")
         self.result = {}
-        args = ["-m", "bookpress", "--events", "--mode", self.mode]
+        program, args = worker_command()
+        args.extend(["--events", "--mode", self.mode])
         if self.output_dir:
             args.extend(["-o", str(self.output_dir)])
         args.append(str(self.books[self.index]))
-        self.process.start(os.environ.get("BOOKPRESS_PYTHON", sys.executable), args)
+        self.process.start(program, args)
 
     def read_events(self):
         while self.process.canReadLine():
