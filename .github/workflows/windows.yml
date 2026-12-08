@@ -1,0 +1,43 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Test, build, and verify executable
+        run: python scripts/build_windows.py
+      - name: Record SHA-256
+        shell: pwsh
+        run: |
+          $digest = (Get-FileHash dist/Bookpress.exe -Algorithm SHA256).Hash.ToLower()
+          "$digest  Bookpress.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - name: Upload portable executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bookpress-Windows-x64
+          path: |
+            dist/Bookpress.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
