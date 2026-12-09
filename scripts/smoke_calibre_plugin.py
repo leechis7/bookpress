@@ -1,6 +1,7 @@
 """Run with calibre-debug after installing the plugin into an isolated config."""
 
 from hashlib import sha256
+import os
 from pathlib import Path
 import platform
 from random import Random
@@ -55,7 +56,8 @@ def main():
     plugin = next(plugin for plugin in initialized_plugins() if plugin.name == "Bookpress")
     from calibre_plugins.bookpress import ui
 
-    with TemporaryDirectory(prefix="bookpress-calibre-smoke-") as scratch:
+    # Calibre limits Windows library paths to fewer than 89 characters.
+    with TemporaryDirectory(prefix="bp-", dir=os.environ.get("RUNNER_TEMP")) as scratch:
         root = Path(scratch)
         source = root / "책.epub"
         pdf = root / "책.pdf"
