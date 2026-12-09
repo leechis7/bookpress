@@ -70,7 +70,12 @@ Calibre 설치용 ZIP만 필요하면 **Build only the Calibre plugin**을 선�
 
 Calibre 8 이상에서 **환경설정 → 플러그인 → 파일에서 플러그인 불러오기**로 `Bookpress-Calibre.zip`을 설치하고 재시작합니다. 재시작하면 상단 도구 모음과 서재 책의 우클릭 메뉴에 **Bookpress로 압축**이 추가됩니다. 이후 표시 위치는 **환경설정 → 도구 모음 및 메뉴**에서 바꿀 수 있습니다.
 
-서재에서 PDF나 EPUB이 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식과 저장 폴더를 고르면, 용량이 줄어든 파일의 사본을 저장합니다. 한 책에 두 형식이 있으면 모두 처리합니다. 서재 원본은 보존합니다.
+서재에서 PDF나 EPUB이 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식을 고른 다음 아래 두 가지 중 하나를 선택합니다. 한 책에 두 형식이 있으면 모두 처리하며, 용량이 줄어든 파일만 저장하거나 교체합니다.
+
+- **폴더에 사본 저장**이 기본 선택입니다. 지정한 폴더에 압축 사본을 저장합니다.
+- **서재 파일 교체 (원본 백업)**는 기존 책의 같은 형식을 교체합니다. 먼저 `ORIGINAL_PDF` 또는 `ORIGINAL_EPUB`를 만들고 검증합니다. 이미 다른 버전의 Calibre 백업이 있으면 해당 백업을 유지하고 교체 직전 파일은 책 폴더의 `data/Bookpress`에 보관합니다. 결과 상세에서 파일별 백업 위치를 확인할 수 있습니다.
+
+원본으로 돌아가려면 Calibre 책 상세의 형식 목록에서 `ORIGINAL_PDF` 또는 `ORIGINAL_EPUB`를 우클릭해 **복원**합니다. 복원 후에는 Calibre가 해당 `ORIGINAL_` 항목을 제거합니다. `data/Bookpress`에 있는 직전 버전은 같은 책에 PDF 또는 EPUB 형식으로 다시 추가할 수 있습니다. 백업도 디스크 공간을 차지하므로, 서재에서 사용하는 전체 용량은 줄지 않을 수 있습니다.
 
 플러그인은 독립 앱과 같은 압축 엔진을 Calibre 안에서 실행합니다. 첫 PDF 압축 때 ZIP에 포함된 운영체제별 PyMuPDF를 Calibre 캐시에 풉니다. ZIP에는 Windows x64, Linux x64·ARM64, macOS Intel·Apple Silicon용 휠과 라이선스 사본이 들어 있습니다. [PyMuPDF 라이선스 및 소스](https://pypi.org/project/PyMuPDF/1.27.2.3/)
 

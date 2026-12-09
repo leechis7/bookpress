@@ -17,7 +17,7 @@ from calibre.db.cache import Cache
 from calibre.ebooks.metadata.book.base import Metadata
 from calibre.gui2 import gprefs
 from calibre.gui2.ui import Main
-from qt.core import QApplication, QMainWindow
+from qt.core import QApplication, QMainWindow, QModelIndex
 
 
 def check(condition, message):
@@ -83,12 +83,17 @@ def main():
         check(db.add_format(bad, "EPUB", str(invalid), run_hooks=False), "Could not add invalid EPUB")
         check(db.add_format(other, "TXT", str(invalid), run_hooks=False), "Could not add TXT")
         original = {fmt: db.format_hash(good, fmt) for fmt in ("PDF", "EPUB")}
+        refreshes = []
         out = root / "압축 사본"
         out.mkdir()
 
         gui = QMainWindow()
         gui.current_db = SimpleNamespace(new_api=db)
-        gui.library_view = SimpleNamespace(get_selected_ids=lambda: (bad, other, good))
+        gui.library_view = SimpleNamespace(
+            get_selected_ids=lambda: (bad, other, good),
+            model=lambda: SimpleNamespace(refresh_ids=refreshes.append),
+            currentIndex=QModelIndex,
+        )
         jobs = []
         gui.job_manager = SimpleNamespace(run_threaded_job=jobs.append)
         action = Main.init_iaction(gui, plugin)
@@ -113,7 +118,11 @@ def main():
                 check(tuple(gprefs[key]) == initial_layouts[key], f"Bookpress restored a removed item: {key}")
             print("PASS: default toolbar and book context menu, no duplicate, saved user preference")
         check("pymupdf" not in sys.modules, "Calibre already loaded PyMuPDF before running Bookpress")
-        with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=lambda *args: (mode, True))), \
+        def save_choice(*args):
+            return (destination if args[1] == "Bookpress · 저장 방법" else mode), True
+
+        destination = getattr(ui, "SAVE_TO_FOLDER", "")
+        with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=save_choice)), \
              patch.object(ui, "QFileDialog", SimpleNamespace(getExistingDirectory=lambda *args: str(out))), \
              patch.object(ui, "info_dialog") as result_dialog:
             for index, mode in enumerate(("무손실 압축", "권장 압축", "권장 압축")):
@@ -148,6 +157,87 @@ def main():
         for fmt, digest in original.items():
             check(db.format_hash(good, fmt) == digest, f"The library {fmt} changed")
         check(db.format_hash(bad, "EPUB") == sha256(b"invalid").hexdigest(), "The invalid EPUB changed")
+        if plugin.version >= (0, 2, 0):
+            def choose_replace(*args):
+                if args[1] == "Bookpress · 저장 방법":
+                    check(args[4] == 0, "Replacing should not be selected by default")
+                    return ui.REPLACE_IN_LIBRARY, True
+                return mode, True
+
+            with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=choose_replace)), \
+                 patch.object(ui, "QFileDialog") as folder_dialog, \
+                 patch.object(ui, "info_dialog") as result_dialog:
+                mode = "무손실 압축"
+                action.qaction.trigger()
+                first = jobs[-1]
+                first.start_work()
+                app.processEvents()
+                check(not first.failed and first.result[:3] == (2, 0, 1), first.result)
+                first_pdf = db.format(good, "PDF")
+                check(len(first_pdf) < pdf.stat().st_size, "The PDF in the library did not shrink")
+                check(len(db.format(good, "EPUB")) < source.stat().st_size, "The EPUB in the library did not shrink")
+                for fmt, digest in original.items():
+                    check(db.format_hash(good, f"ORIGINAL_{fmt}") == digest, f"Missing {fmt} backup")
+                check(not db.has_format(bad, "ORIGINAL_EPUB"), "Invalid book got an original backup")
+
+                mode = "권장 압축"
+                action.qaction.trigger()
+                second = jobs[-1]
+                second.start_work()
+                app.processEvents()
+                check(not second.failed and second.result[:3] == (1, 1, 1), second.result)
+                check(len(db.format(good, "PDF")) < len(first_pdf), "The second PDF did not shrink")
+                check(db.format_hash(good, "ORIGINAL_PDF") == original["PDF"], "Existing backup overwritten")
+                backups = db.list_extra_files(good, pattern="data/Bookpress/*.pdf")
+                check(len(backups) == 1 and Path(backups[0].file_path).read_bytes() == first_pdf,
+                      "The version immediately before replacement was not kept")
+                check(len(refreshes) == 2 and result_dialog.call_count == 2, "The affected library view did not refresh")
+                folder_dialog.getExistingDirectory.assert_not_called()
+
+            for fmt, digest in original.items():
+                check(db.restore_original_format(good, f"ORIGINAL_{fmt}"), f"Could not restore {fmt}")
+                check(db.format_hash(good, fmt) == digest, f"Restored {fmt} did not match the original")
+
+            from calibre_plugins.bookpress.worker import replace_library_format
+
+            compressed = pdf_outputs[0]
+            add_format = db.add_format
+
+            with patch.object(db, "add_format", return_value=False) as failed_backup:
+                try:
+                    replace_library_format(db, good, "PDF", pdf, compressed)
+                except OSError:
+                    check(failed_backup.call_count == 1 and failed_backup.call_args.args[1] == "ORIGINAL_PDF",
+                          "A replacement was attempted without a confirmed backup")
+                else:
+                    raise RuntimeError("A replacement succeeded without a confirmed backup")
+            check(db.format_hash(good, "PDF") == original["PDF"], "Backup failure changed the original")
+
+            def fail_after_write(book_id, fmt, path, **kwargs):
+                added = add_format(book_id, fmt, path, **kwargs)
+                if fmt == "PDF" and Path(path) == compressed:
+                    raise OSError("Simulated failure after replacing the format")
+                return added
+
+            with patch.object(db, "add_format", side_effect=fail_after_write):
+                try:
+                    replace_library_format(db, good, "PDF", pdf, compressed)
+                except OSError as exc:
+                    check("Simulated failure" in str(exc), str(exc))
+                else:
+                    raise RuntimeError("Failed replacement was reported as a success")
+            check(db.format_hash(good, "PDF") == original["PDF"], "Failed replacement was not rolled back")
+            check(db.format_hash(good, "ORIGINAL_PDF") == original["PDF"], "Rollback discarded the backup")
+
+            check(add_format(good, "PDF", str(compressed), run_hooks=False), "Could not simulate an external edit")
+            edited = db.format_hash(good, "PDF")
+            try:
+                replace_library_format(db, good, "PDF", pdf, pdf_outputs[-1])
+            except ValueError:
+                check(db.format_hash(good, "PDF") == edited, "Concurrent edit was overwritten")
+            else:
+                raise RuntimeError("Replacement did not detect the concurrent edit")
+            print("PASS: export and replace, backup versions and failures, Calibre restore, rollback, concurrent edit")
         db.close()
         print("PASS: installed plugin, bundled PyMuPDF, toolbar action, PDF and EPUB, Korean paths, original preservation")
 

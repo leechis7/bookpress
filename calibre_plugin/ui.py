@@ -1,18 +1,23 @@
+from functools import partial
 from pathlib import Path
 
 from calibre.gui2 import Dispatcher, error_dialog, gprefs, info_dialog
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2.threaded_jobs import ThreadedJob
 from calibre.utils.config import JSONConfig
-from qt.core import QFileDialog, QInputDialog
+from qt.core import QFileDialog, QInputDialog, QModelIndex
 
 from .engine.profiles import DEFAULT_MODE, PROFILES
 from .worker import export_books
 
 
+SAVE_TO_FOLDER = "폴더에 사본 저장"
+REPLACE_IN_LIBRARY = "서재 파일 교체 (원본 백업)"
+
+
 class BookpressAction(InterfaceAction):
     name = "Bookpress"
-    action_spec = ("Bookpress로 압축", "save.png", "선택한 PDF·EPUB을 압축해 사본으로 저장", None)
+    action_spec = ("Bookpress로 압축", "save.png", "선택한 PDF·EPUB을 압축", None)
     dont_add_to = frozenset({"toolbar-device", "context-menu-device", "menubar-device"})
 
     def genesis(self):
@@ -51,23 +56,47 @@ class BookpressAction(InterfaceAction):
         )
         if not accepted:
             return
-        folder = QFileDialog.getExistingDirectory(self.gui, "압축 사본 저장 폴더")
-        if not folder:
+        destination, accepted = QInputDialog.getItem(
+            self.gui, "Bookpress · 저장 방법", "압축 결과를 어디에 저장할까요?",
+            [SAVE_TO_FOLDER, REPLACE_IN_LIBRARY], 0, False,
+        )
+        if not accepted:
+            return
+
+        folder = None
+        refresh_ids = ()
+        if destination == SAVE_TO_FOLDER:
+            selected_folder = QFileDialog.getExistingDirectory(self.gui, "압축 사본 저장 폴더")
+            if not selected_folder:
+                return
+            folder = Path(selected_folder)
+        elif destination == REPLACE_IN_LIBRARY:
+            refresh_ids = tuple(dict.fromkeys(book_id for book_id, _, _ in books))
+        else:
             return
 
         mode = tuple(PROFILES)[labels.index(label)]
         job = ThreadedJob(
             "bookpress", f"Bookpress · 파일 {len(books)}개 압축", export_books,
-            (db, books, Path(folder), mode, self.plugin_path), {}, Dispatcher(self.compression_finished),
+            (db, books, folder, mode, self.plugin_path), {},
+            Dispatcher(partial(self.compression_finished, db=db, refresh_ids=refresh_ids)),
             killable=False,
         )
         self.gui.job_manager.run_threaded_job(job)
 
-    def compression_finished(self, job):
+    def compression_finished(self, job, *, db, refresh_ids):
+        if refresh_ids and self.gui.current_db.new_api is db:
+            view = self.gui.library_view
+            model = view.model()
+            model.refresh_ids(refresh_ids)
+            current = view.currentIndex()
+            if current.isValid():
+                model.current_changed(current, QModelIndex())
         if job.failed:
             error_dialog(self.gui, "Bookpress", "압축 작업을 완료하지 못했습니다.",
                          det_msg=job.details, show=True)
             return
         saved, unchanged, failed, savings, details = job.result
-        info_dialog(self.gui, "Bookpress", f"{saved}개 저장 · {unchanged}개 원본 유지 · {failed}개 오류\n"
+        operation = "교체" if refresh_ids else "저장"
+        info_dialog(self.gui, "Bookpress", f"{saved}개 {operation} · {unchanged}개 원본 유지 · {failed}개 오류\n"
                     f"{savings:,} B 절감", det_msg="\n".join(details), show=True)
