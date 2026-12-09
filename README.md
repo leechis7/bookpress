@@ -53,6 +53,7 @@ Linux 실행 스크립트는 프로젝트의 가상 환경, 기본 Python, mise�
 ### GitHub Actions
 
 **Actions → Build Bookpress Artifacts → Run workflow**를 실행하면 두 빌드가 각각 검증을 거쳐 실행 결과의 **Artifacts**에 올라옵니다.
+Calibre 설치용 ZIP만 필요하면 **Build only the Calibre plugin**을 선택합니다.
 
 | 아티팩트 | 사용 방법 | 지원 형식 |
 |---|---|---|
@@ -67,7 +68,7 @@ Linux 실행 스크립트는 프로젝트의 가상 환경, 기본 Python, mise�
 
 ### Calibre 플러그인 설치 및 사용
 
-Calibre 8 이상에서 **환경설정 → 플러그인 → 파일에서 플러그인 불러오기**로 `Bookpress-Calibre.zip`을 설치하고 재시작합니다. 작업 버튼이 보이지 않으면 **도구 모음 및 메뉴** 설정에서 `Bookpress`를 추가합니다.
+Calibre 8 이상에서 **환경설정 → 플러그인 → 파일에서 플러그인 불러오기**로 `Bookpress-Calibre.zip`을 설치하고 재시작합니다. 재시작하면 상단 도구 모음과 서재 책의 우클릭 메뉴에 **Bookpress로 압축**이 추가됩니다. 이후 표시 위치는 **환경설정 → 도구 모음 및 메뉴**에서 바꿀 수 있습니다.
 
 서재에서 PDF나 EPUB이 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식과 저장 폴더를 고르면, 용량이 줄어든 파일의 사본을 저장합니다. 한 책에 두 형식이 있으면 모두 처리합니다. 서재 원본은 보존합니다.
 

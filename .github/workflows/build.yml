@@ -2,6 +2,11 @@ name: Build Bookpress Artifacts
 
 on:
   workflow_dispatch:
+    inputs:
+      calibre_only:
+        description: Build only the Calibre plugin
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -11,6 +16,7 @@ permissions:
 
 jobs:
   standalone:
+    if: ${{ !inputs.calibre_only }}
     name: Standalone (${{ matrix.target }})
     strategy:
       fail-fast: false

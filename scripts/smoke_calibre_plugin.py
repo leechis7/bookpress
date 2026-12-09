@@ -15,6 +15,7 @@ from calibre.customize.ui import initialized_plugins
 from calibre.db.backend import DB
 from calibre.db.cache import Cache
 from calibre.ebooks.metadata.book.base import Metadata
+from calibre.gui2 import gprefs
 from calibre.gui2.ui import Main
 from qt.core import QApplication, QMainWindow
 
@@ -92,7 +93,25 @@ def main():
         gui.job_manager = SimpleNamespace(run_threaded_job=jobs.append)
         action = Main.init_iaction(gui, plugin)
         action.create_action()
+        layout_keys = ("action-layout-toolbar", "action-layout-context-menu")
+        initial_layouts = {key: tuple(gprefs[key]) for key in layout_keys}
         action.genesis()
+        if plugin.version >= (0, 1, 1):
+            for key in layout_keys:
+                check(tuple(gprefs[key]) == (*initial_layouts[key], action.name),
+                      f"Bookpress should be added once without changing other items: {key}")
+            # Repeat first-run setup with the toolbar already chosen at installation.
+            del ui.JSONConfig("plugins/bookpress")["initial_locations_added"]
+            gprefs[layout_keys[1]] = initial_layouts[layout_keys[1]]
+            action.add_initial_locations()
+            for key in layout_keys:
+                check(tuple(gprefs[key]) == (*initial_layouts[key], action.name),
+                      f"A preselected toolbar or menu item was duplicated: {key}")
+                gprefs[key] = initial_layouts[key]
+            action.add_initial_locations()
+            for key in layout_keys:
+                check(tuple(gprefs[key]) == initial_layouts[key], f"Bookpress restored a removed item: {key}")
+            print("PASS: default toolbar and book context menu, no duplicate, saved user preference")
         check("pymupdf" not in sys.modules, "Calibre already loaded PyMuPDF before running Bookpress")
         with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=lambda *args: (mode, True))), \
              patch.object(ui, "QFileDialog", SimpleNamespace(getExistingDirectory=lambda *args: str(out))), \

@@ -1,8 +1,9 @@
 from pathlib import Path
 
-from calibre.gui2 import Dispatcher, error_dialog, info_dialog
+from calibre.gui2 import Dispatcher, error_dialog, gprefs, info_dialog
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2.threaded_jobs import ThreadedJob
+from calibre.utils.config import JSONConfig
 from qt.core import QFileDialog, QInputDialog
 
 from .engine.profiles import DEFAULT_MODE, PROFILES
@@ -16,6 +17,20 @@ class BookpressAction(InterfaceAction):
 
     def genesis(self):
         self.qaction.triggered.connect(self.compress_selection)
+        self.add_initial_locations()
+
+    def add_initial_locations(self):
+        settings = JSONConfig("plugins/bookpress")
+        if settings.get("initial_locations_added", False):
+            return
+
+        # Calibre builds its toolbars and book menus after action genesis.
+        for location in ("toolbar", "context-menu"):
+            key = f"action-layout-{location}"
+            layout = tuple(gprefs[key])
+            if self.name not in layout:
+                gprefs[key] = (*layout, self.name)
+        settings["initial_locations_added"] = True
 
     def location_selected(self, loc):
         self.qaction.setEnabled(loc == "library")
