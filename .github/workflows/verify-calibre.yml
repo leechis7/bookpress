@@ -1,0 +1,79 @@
+name: Verify a published Calibre ZIP
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: GitHub Actions run that published Bookpress-Calibre
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    name: Calibre (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, platform: Windows-x64}
+          - {runner: macos-15, platform: macOS-arm64}
+          - {runner: macos-15-intel, platform: macOS-x64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Bookpress-Calibre
+          path: plugin
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - name: Install the released plugin and compress on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = Join-Path $env:RUNNER_TEMP calibre.msi
+          $install = Join-Path $env:RUNNER_TEMP calibre-install
+          $log = Join-Path $env:RUNNER_TEMP calibre-msi.log
+          curl.exe --fail --silent --show-error --location --retry 3 https://download.calibre-ebook.com/9.13.0/calibre-64bit-9.13.0.msi --output $msi
+          if ($LASTEXITCODE -ne 0) { throw "Calibre download failed ($LASTEXITCODE)" }
+          $options = '/a "{0}" TARGETDIR="{1}" /qn /norestart /log "{2}"' -f $msi, $install, $log
+          $installer = Start-Process msiexec.exe -ArgumentList $options -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { Get-Content $log -Tail 80; throw "Calibre MSI exited with $($installer.ExitCode)" }
+          $customize = Get-ChildItem $install -Recurse -Filter calibre-customize.exe | Select-Object -First 1
+          if (!$customize) { throw 'Could not locate calibre-customize.exe' }
+          $debug = Join-Path $customize.DirectoryName calibre-debug.exe
+          $env:CALIBRE_CONFIG_DIRECTORY = Join-Path $env:RUNNER_TEMP calibre-config
+          $env:CALIBRE_CACHE_DIRECTORY = Join-Path $env:RUNNER_TEMP calibre-cache
+          Get-FileHash plugin/Bookpress-Calibre.zip -Algorithm SHA256 | Format-List Hash
+          & $customize.FullName -a plugin/Bookpress-Calibre.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $debug --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $debug -e scripts/smoke_calibre_plugin.py
+          exit $LASTEXITCODE
+      - name: Install the released plugin and compress on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          dmg="$RUNNER_TEMP/calibre.dmg"
+          mount="$RUNNER_TEMP/calibre-mount"
+          curl --fail --silent --show-error --location --retry 3 https://download.calibre-ebook.com/9.13.0/calibre-9.13.0.dmg --output "$dmg"
+          mkdir "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          ditto "$mount/calibre.app" "$RUNNER_TEMP/calibre.app"
+          calibre="$RUNNER_TEMP/calibre.app/Contents/MacOS"
+          export CALIBRE_CONFIG_DIRECTORY="$RUNNER_TEMP/calibre-config"
+          export CALIBRE_CACHE_DIRECTORY="$RUNNER_TEMP/calibre-cache"
+          shasum -a 256 plugin/Bookpress-Calibre.zip
+          "$calibre/calibre-customize" -a plugin/Bookpress-Calibre.zip
+          "$calibre/calibre-debug" --version
+          "$calibre/calibre-debug" -e scripts/smoke_calibre_plugin.py

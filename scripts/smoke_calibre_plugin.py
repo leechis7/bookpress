@@ -2,6 +2,8 @@
 
 from hashlib import sha256
 from pathlib import Path
+import platform
+from random import Random
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -23,14 +25,17 @@ def check(condition, message):
 
 def make_pdf(path):
     # A valid uncompressed PDF fixture without importing the PDF engine.
-    stream = b"BT /F1 12 Tf 20 40 Td (Readable text) Tj ET\n" + b"q Q\n" * 2000
+    stream = b"BT /F1 12 Tf 20 40 Td (Readable text) Tj ET\nq 72 0 0 54 20 80 cm /Im1 Do Q\n"
+    pixels = Random(42).randbytes(640 * 24) * 20
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] "
-        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"/Resources << /Font << /F1 4 0 R >> /XObject << /Im1 6 0 R >> >> /Contents 5 0 R >>",
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
         b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
+        b"<< /Type /XObject /Subtype /Image /Width 640 /Height 480 /ColorSpace /DeviceGray "
+        b"/BitsPerComponent 8 /Length %d >>\nstream\n" % len(pixels) + pixels + b"\nendstream",
     ]
     data = bytearray(b"%PDF-1.4\n%\xff\xff\xff\xff\n")
     offsets = []
@@ -38,10 +43,10 @@ def make_pdf(path):
         offsets.append(len(data))
         data.extend(b"%d 0 obj\n" % number + obj + b"\nendobj\n")
     xref = len(data)
-    data.extend(b"xref\n0 6\n0000000000 65535 f \n")
+    data.extend(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1))
     for offset in offsets:
         data.extend(b"%010d 00000 n \n" % offset)
-    data.extend(b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref)
+    data.extend(b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref))
     path.write_bytes(data)
 
 
@@ -87,10 +92,10 @@ def main():
         action.create_action()
         action.genesis()
         check("pymupdf" not in sys.modules, "Calibre already loaded PyMuPDF before running Bookpress")
-        with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=lambda *args: ("무손실 압축", True))), \
+        with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=lambda *args: (mode, True))), \
              patch.object(ui, "QFileDialog", SimpleNamespace(getExistingDirectory=lambda *args: str(out))), \
              patch.object(ui, "info_dialog") as result_dialog:
-            for index in range(2):
+            for index, mode in enumerate(("무손실 압축", "권장 압축", "권장 압축")):
                 action.qaction.trigger()
                 check(len(jobs) == index + 1, "The toolbar action did not queue a job")
                 job = jobs[-1]
@@ -98,10 +103,10 @@ def main():
                 app.processEvents()
                 check(not job.failed, job.details)
                 check(job.result[:3] == (2, 0, 1), job.result)
-            check(result_dialog.call_count == 2, "The toolbar did not display the results")
+            check(result_dialog.call_count == 3, "The toolbar did not display the results")
 
         outputs = sorted(out.glob("*.epub"))
-        check(len(outputs) == 2, "The second run overwrote the first output")
+        check(len(outputs) == 3, "The repeat run overwrote an EPUB output")
         for output in outputs:
             check(output.stat().st_size < source.stat().st_size, "The EPUB did not shrink")
             with ZipFile(output) as book:
@@ -109,11 +114,16 @@ def main():
         import pymupdf
         check("bookpress" in Path(pymupdf.__file__).parts, pymupdf.__file__)
         pdf_outputs = sorted(out.glob("*.pdf"))
-        check(len(pdf_outputs) == 2, "The second run overwrote PDF output")
+        check(len(pdf_outputs) == 3, "The repeat run overwrote a PDF output")
         for output in pdf_outputs:
             check(output.stat().st_size < pdf.stat().st_size, "The PDF did not shrink")
+            mode = "lossless" if "_lossless" in output.name else "recommended"
             with pymupdf.open(output) as doc:
                 check(doc[0].get_text().strip() == "Readable text", "The PDF text changed")
+                width = doc[0].get_images()[0][2]
+                check(width == 640 if mode == "lossless" else width < 640, "Unexpected PDF image width")
+            print(f"PDF {mode}: {pdf.stat().st_size} -> {output.stat().st_size} bytes, image width {width}")
+        print(f"Bundled PyMuPDF {pymupdf.__version__} on {sys.platform}/{platform.machine()}")
         for fmt, digest in original.items():
             check(db.format_hash(good, fmt) == digest, f"The library {fmt} changed")
         check(db.format_hash(bad, "EPUB") == sha256(b"invalid").hexdigest(), "The invalid EPUB changed")
