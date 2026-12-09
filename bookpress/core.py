@@ -9,7 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .epub import compress_epub
-from .pdf import compress_pdf
 from .profiles import DEFAULT_MODE, PROFILES
 
 
@@ -52,8 +51,13 @@ def compress(
     source = Path(source).expanduser().absolute()
     if mode not in PROFILES:
         raise ValueError("압축 방식을 확인해 주세요.")
-    engine = {".pdf": compress_pdf, ".epub": compress_epub}.get(source.suffix.lower())
-    if engine is None:
+    if source.suffix.lower() == ".pdf":
+        from .pdf import compress_pdf
+
+        engine = compress_pdf
+    elif source.suffix.lower() == ".epub":
+        engine = compress_epub
+    else:
         raise ValueError("PDF와 EPUB 파일만 지원합니다.")
     if not source.is_file():
         raise FileNotFoundError(f"파일을 찾을 수 없습니다. {source}")

@@ -48,15 +48,42 @@ py -m venv .venv
 
 Linux 실행 스크립트는 프로젝트의 가상 환경, 기본 Python, mise의 Python 순서로 압축 엔진을 찾습니다. PyQt6를 직접 설치하지 않은 경우 사용 가능한 Calibre의 Qt 환경을 활용합니다.
 
-## Windows 실행 파일 만들기
+## 독립 앱과 Calibre 플러그인 빌드
 
 ### GitHub Actions
 
-GitHub 저장소에 이 프로젝트를 올린 다음 **Actions → Build Windows EXE → Run workflow**를
-실행합니다. Windows x64 러너에서 테스트·빌드·EXE 검증을 마친 뒤 실행 결과의
-**Artifacts → Bookpress-Windows-x64**에서 ZIP을 내려받습니다. 압축을 풀고
-`Bookpress.exe`를 더블클릭하면 됩니다. ZIP에는 SHA-256 확인 파일도 포함됩니다.
-`v`로 시작하는 태그를 푸시할 때도 빌드하며, 공개 Release 게시 없이 빌드 결과를 30일 보관합니다.
+**Actions → Build Bookpress Artifacts → Run workflow**를 실행하면 두 빌드가 각각 검증을 거쳐 실행 결과의 **Artifacts**에 올라옵니다.
+
+| 아티팩트 | 사용 방법 | 지원 형식 |
+|---|---|---|
+| `Bookpress-Standalone` | 운영체제에 맞는 Windows x64, Linux x64, macOS Apple Silicon 또는 macOS Intel 패키지를 풀어서 실행 | PDF, EPUB |
+| `Bookpress-Calibre` | 다운로드한 아티팩트를 풀고 그 안의 `Bookpress-Calibre.zip`을 Calibre에 설치 | PDF, EPUB |
+
+독립 앱에는 플랫폼별 SHA-256 확인 파일이 포함됩니다. `v`로 시작하는 태그를 푸시할 때도 빌드하며, 결과는 30일 보관합니다.
+
+- **Windows**는 `Bookpress.exe`를 엽니다.
+- **Linux**는 `tar -xzf Bookpress-Linux-x64.tar.gz`로 압축을 풀고 `./Bookpress`를 실행합니다. Ubuntu 24.04 기반 데스크톱 환경에서 빌드하며 Qt용 시스템 라이브러리가 필요합니다.
+- **macOS**는 CPU에 맞는 묶음을 풀고 `Bookpress.app`을 엽니다. 빌드에는 Apple 공증이 포함되지 않습니다.
+
+### Calibre 플러그인 설치 및 사용
+
+Calibre 8 이상에서 **환경설정 → 플러그인 → 파일에서 플러그인 불러오기**로 `Bookpress-Calibre.zip`을 설치하고 재시작합니다. 작업 버튼이 보이지 않으면 **도구 모음 및 메뉴** 설정에서 `Bookpress`를 추가합니다.
+
+서재에서 PDF나 EPUB이 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식과 저장 폴더를 고르면, 용량이 줄어든 파일의 사본을 저장합니다. 한 책에 두 형식이 있으면 모두 처리합니다. 서재 원본은 보존합니다.
+
+플러그인은 독립 앱과 같은 압축 엔진을 Calibre 안에서 실행합니다. 첫 PDF 압축 때 ZIP에 포함된 운영체제별 PyMuPDF를 Calibre 캐시에 풉니다. ZIP에는 Windows x64, Linux x64·ARM64, macOS Intel·Apple Silicon용 휠과 라이선스 사본이 들어 있습니다. [PyMuPDF 라이선스 및 소스](https://pypi.org/project/PyMuPDF/1.27.2.3/)
+
+개발용 ZIP은 pip가 있는 Python에서 `python3 scripts/build_calibre_plugin.py`로 만듭니다. 처음 빌드에는 PyPI에서 플랫폼별 휠을 받을 인터넷 연결이 필요합니다. 출력은 `dist/Bookpress-Calibre.zip`입니다.
+
+### Linux 또는 macOS에서 독립 앱 빌드
+
+```sh
+python3 -m venv .venv-build
+.venv-build/bin/python -m pip install -r requirements-build.txt
+.venv-build/bin/python scripts/build_app.py
+```
+
+빌드 결과는 Linux에서 `dist/Bookpress`, macOS에서 `dist/Bookpress.app`에 생성됩니다.
 
 ### Windows PC에서 직접 빌드
 

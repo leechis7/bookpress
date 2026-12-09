@@ -1,0 +1,117 @@
+name: Build Bookpress Artifacts
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    name: Standalone (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, target: Windows-x64, arch: x64}
+          - {runner: ubuntu-24.04, target: Linux-x64, arch: x64}
+          - {runner: macos-15, target: macOS-arm64, arch: arm64}
+          - {runner: macos-15-intel, target: macOS-x64, arch: x64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-build.txt
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libopengl0 libxcb-cursor0 libxkbcommon-x11-0
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Test, build, and verify the app
+        run: python scripts/build_app.py
+      - name: Package the verified app
+        shell: bash
+        env:
+          BOOKPRESS_TARGET: ${{ matrix.target }}
+        run: |
+          mkdir dist/release
+          case "$RUNNER_OS" in
+            Windows)
+              python -m zipfile -c "dist/release/Bookpress-$BOOKPRESS_TARGET.zip" dist/Bookpress.exe
+              ;;
+            Linux)
+              tar -czf "dist/release/Bookpress-$BOOKPRESS_TARGET.tar.gz" -C dist Bookpress
+              ;;
+            macOS)
+              tar -czf "dist/release/Bookpress-$BOOKPRESS_TARGET.tar.gz" -C dist Bookpress.app
+              ;;
+          esac
+          python -c 'from pathlib import Path; from hashlib import file_digest; p, = Path("dist/release").iterdir(); f = p.open("rb"); checksum = file_digest(f, "sha256").hexdigest(); f.close(); p.with_name(p.name + ".sha256").write_text(f"{checksum}  {p.name}\n", encoding="ascii")'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.target }}
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  standalone-artifact:
+    needs: standalone
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Assemble standalone downloads
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: Bookpress-Standalone
+          pattern: package-*
+          delete-merged: true
+          retention-days: 30
+          compression-level: 0
+
+  calibre:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/build_calibre_plugin.py
+      - name: Build Calibre plugin
+        run: python scripts/build_calibre_plugin.py
+      - name: Install Calibre for verification
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libopengl0 libxcb-cursor0 libxkbcommon-x11-0
+          mkdir "$RUNNER_TEMP/calibre"
+          curl --fail --silent --show-error --location --retry 3 https://download.calibre-ebook.com/9.13.0/calibre-9.13.0-x86_64.txz --output "$RUNNER_TEMP/calibre.txz"
+          tar -xJf "$RUNNER_TEMP/calibre.txz" -C "$RUNNER_TEMP/calibre"
+      - name: Verify plugin in an isolated Calibre library
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          export CALIBRE_CONFIG_DIRECTORY="$RUNNER_TEMP/calibre-config"
+          export CALIBRE_CACHE_DIRECTORY="$RUNNER_TEMP/calibre-cache"
+          "$RUNNER_TEMP/calibre/calibre-customize" -a dist/Bookpress-Calibre.zip
+          "$RUNNER_TEMP/calibre/calibre-debug" -e scripts/smoke_calibre_plugin.py
+      - name: Upload installable plugin ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bookpress-Calibre
+          path: dist/Bookpress-Calibre.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

@@ -1,0 +1,125 @@
+"""Run with calibre-debug after installing the plugin into an isolated config."""
+
+from hashlib import sha256
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+from zipfile import ZipFile
+
+from calibre.customize.ui import initialized_plugins
+from calibre.db.backend import DB
+from calibre.db.cache import Cache
+from calibre.ebooks.metadata.book.base import Metadata
+from calibre.gui2.ui import Main
+from qt.core import QApplication, QMainWindow
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def make_pdf(path):
+    # A valid uncompressed PDF fixture without importing the PDF engine.
+    stream = b"BT /F1 12 Tf 20 40 Td (Readable text) Tj ET\n" + b"q Q\n" * 2000
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] "
+        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
+    ]
+    data = bytearray(b"%PDF-1.4\n%\xff\xff\xff\xff\n")
+    offsets = []
+    for number, obj in enumerate(objects, 1):
+        offsets.append(len(data))
+        data.extend(b"%d 0 obj\n" % number + obj + b"\nendobj\n")
+    xref = len(data)
+    data.extend(b"xref\n0 6\n0000000000 65535 f \n")
+    for offset in offsets:
+        data.extend(b"%010d 00000 n \n" % offset)
+    data.extend(b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref)
+    path.write_bytes(data)
+
+
+def main():
+    app = QApplication([])
+    plugin = next(plugin for plugin in initialized_plugins() if plugin.name == "Bookpress")
+    from calibre_plugins.bookpress import ui
+
+    with TemporaryDirectory(prefix="bookpress-calibre-smoke-") as scratch:
+        root = Path(scratch)
+        source = root / "책.epub"
+        pdf = root / "책.pdf"
+        make_pdf(pdf)
+        body = b"<html><body>" + b"<p>Readable text.</p>" * 2000 + b"</body></html>"
+        with ZipFile(source, "w") as book:
+            book.writestr("mimetype", "application/epub+zip")
+            book.writestr("META-INF/container.xml",
+                          '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>')
+            book.writestr("book.opf", '<package><manifest/><spine/></package>')
+            book.writestr("body.xhtml", body)
+
+        db = Cache(DB(str(root / "library")))
+        db.init()
+        good = db.create_book_entry(Metadata("한글 제목", ["Bookpress"]))
+        bad = db.create_book_entry(Metadata("손상된 책", ["Bookpress"]))
+        other = db.create_book_entry(Metadata("텍스트 책", ["Bookpress"]))
+        invalid = root / "invalid.epub"
+        invalid.write_bytes(b"invalid")
+        check(db.add_format(good, "EPUB", str(source), run_hooks=False), "Could not add EPUB")
+        check(db.add_format(good, "PDF", str(pdf), run_hooks=False), "Could not add PDF")
+        check(db.add_format(bad, "EPUB", str(invalid), run_hooks=False), "Could not add invalid EPUB")
+        check(db.add_format(other, "TXT", str(invalid), run_hooks=False), "Could not add TXT")
+        original = {fmt: db.format_hash(good, fmt) for fmt in ("PDF", "EPUB")}
+        out = root / "압축 사본"
+        out.mkdir()
+
+        gui = QMainWindow()
+        gui.current_db = SimpleNamespace(new_api=db)
+        gui.library_view = SimpleNamespace(get_selected_ids=lambda: (bad, other, good))
+        jobs = []
+        gui.job_manager = SimpleNamespace(run_threaded_job=jobs.append)
+        action = Main.init_iaction(gui, plugin)
+        action.create_action()
+        action.genesis()
+        check("pymupdf" not in sys.modules, "Calibre already loaded PyMuPDF before running Bookpress")
+        with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=lambda *args: ("무손실 압축", True))), \
+             patch.object(ui, "QFileDialog", SimpleNamespace(getExistingDirectory=lambda *args: str(out))), \
+             patch.object(ui, "info_dialog") as result_dialog:
+            for index in range(2):
+                action.qaction.trigger()
+                check(len(jobs) == index + 1, "The toolbar action did not queue a job")
+                job = jobs[-1]
+                job.start_work()
+                app.processEvents()
+                check(not job.failed, job.details)
+                check(job.result[:3] == (2, 0, 1), job.result)
+            check(result_dialog.call_count == 2, "The toolbar did not display the results")
+
+        outputs = sorted(out.glob("*.epub"))
+        check(len(outputs) == 2, "The second run overwrote the first output")
+        for output in outputs:
+            check(output.stat().st_size < source.stat().st_size, "The EPUB did not shrink")
+            with ZipFile(output) as book:
+                check(book.read("body.xhtml") == body, "The book content changed")
+        import pymupdf
+        check("bookpress" in Path(pymupdf.__file__).parts, pymupdf.__file__)
+        pdf_outputs = sorted(out.glob("*.pdf"))
+        check(len(pdf_outputs) == 2, "The second run overwrote PDF output")
+        for output in pdf_outputs:
+            check(output.stat().st_size < pdf.stat().st_size, "The PDF did not shrink")
+            with pymupdf.open(output) as doc:
+                check(doc[0].get_text().strip() == "Readable text", "The PDF text changed")
+        for fmt, digest in original.items():
+            check(db.format_hash(good, fmt) == digest, f"The library {fmt} changed")
+        check(db.format_hash(bad, "EPUB") == sha256(b"invalid").hexdigest(), "The invalid EPUB changed")
+        db.close()
+        print("PASS: installed plugin, bundled PyMuPDF, toolbar action, PDF and EPUB, Korean paths, original preservation")
+
+
+if __name__ == "__main__":
+    main()

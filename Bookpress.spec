@@ -16,17 +16,14 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-exe = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
-    name="Bookpress",
-    debug=False,
-    strip=False,
-    upx=False,
-    # Workers send JSON over stdout. --windowed would discard that stream.
-    console=True,
-    hide_console="hide-early" if sys.platform == "win32" else None,
-)
+if sys.platform == "darwin":
+    exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Bookpress", console=False)
+    coll = COLLECT(exe, a.binaries, a.datas, name="Bookpress")
+    app = BUNDLE(coll, name="Bookpress.app", bundle_identifier="io.github.leechis7.bookpress")
+else:
+    exe = EXE(
+        pyz, a.scripts, a.binaries, a.datas, [], name="Bookpress",
+        debug=False, strip=False, upx=False,
+        # Windows workers need standard output even when launched from the GUI.
+        console=True, hide_console="hide-early" if sys.platform == "win32" else None,
+    )
