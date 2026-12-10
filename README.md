@@ -2,6 +2,8 @@
 
 PDF와 EPUB을 컴퓨터에서 압축하는 한국어 데스크톱 프로그램입니다. 파일은 외부로 전송하지 않습니다. 처음 열면 **권장 압축**이 선택됩니다.
 
+Windows·Linux·macOS 독립 앱과 Calibre 설치용 ZIP은 [GitHub Releases](https://github.com/leechis7/bookpress/releases)에서 받을 수 있습니다. Bookpress 소스는 [AGPL-3.0](LICENSE)이며, 배포 파일에 포함된 라이브러리의 라이선스와 소스는 [제3자 소프트웨어 안내](THIRD_PARTY_NOTICES.md)를 참고하세요.
+
 ## 사용 방법
 
 1. Linux에서 프로젝트 폴더의 `./run.sh`를 실행합니다. 설치가 필요한 경우 아래 설치 절차를 따릅니다.

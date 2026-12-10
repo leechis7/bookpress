@@ -47,6 +47,8 @@ def main():
             wheels = [download.result() for download in downloads]
         staged = directory / output.name
         with ZipFile(staged, "w", compression=ZIP_DEFLATED, compresslevel=9) as archive:
+            for filename in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+                archive.write(ROOT / filename, filename)
             for filename in PLUGIN_FILES:
                 archive.write(ROOT / "calibre_plugin" / filename, filename)
             for filename in ENGINE_FILES:

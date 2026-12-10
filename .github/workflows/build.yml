@@ -53,16 +53,17 @@ jobs:
         env:
           BOOKPRESS_TARGET: ${{ matrix.target }}
         run: |
+          python scripts/collect_release_notices.py
           mkdir dist/release
           case "$RUNNER_OS" in
             Windows)
-              python -m zipfile -c "dist/release/Bookpress-$BOOKPRESS_TARGET.zip" dist/Bookpress.exe
+              python -m zipfile -c "dist/release/Bookpress-$BOOKPRESS_TARGET.zip" dist/Bookpress.exe dist/notices
               ;;
             Linux)
-              tar -czf "dist/release/Bookpress-$BOOKPRESS_TARGET.tar.gz" -C dist Bookpress
+              tar -czf "dist/release/Bookpress-$BOOKPRESS_TARGET.tar.gz" -C dist Bookpress notices
               ;;
             macOS)
-              tar -czf "dist/release/Bookpress-$BOOKPRESS_TARGET.tar.gz" -C dist Bookpress.app
+              tar -czf "dist/release/Bookpress-$BOOKPRESS_TARGET.tar.gz" -C dist Bookpress.app notices
               ;;
           esac
           python -c 'from pathlib import Path; from hashlib import file_digest; p, = Path("dist/release").iterdir(); f = p.open("rb"); checksum = file_digest(f, "sha256").hexdigest(); f.close(); p.with_name(p.name + ".sha256").write_text(f"{checksum}  {p.name}\n", encoding="ascii")'
