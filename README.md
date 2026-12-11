@@ -1,17 +1,35 @@
 # Bookpress
 
-PDF와 EPUB을 컴퓨터에서 압축하는 한국어 데스크톱 프로그램입니다. 파일은 외부로 전송하지 않습니다. 처음 열면 **권장 압축**이 선택됩니다.
+Bookpress는 PDF와 EPUB을 컴퓨터 안에서 압축하는 **독립 데스크톱 앱과 Calibre 플러그인**입니다. 두 버전 모두 같은 압축 엔진을 사용하며, 파일은 외부로 전송하지 않습니다.
+
+- **독립 앱** (Windows·Linux·macOS) — PDF와 EPUB 여러 권을 끌어다 놓고 한 번에 압축할 수 있습니다. [독립 앱 사용 방법](#독립-앱-사용-방법)
+- **Calibre 플러그인** (Calibre 8 이상) — 서재에서 선택한 책을 압축해 폴더에 사본을 저장하거나, 원본을 백업한 뒤 서재 파일을 바로 교체할 수 있습니다. 상단 도구 모음과 책의 우클릭 메뉴에서 실행합니다. [Calibre 설치 및 사용](#calibre-플러그인-설치-및-사용)
 
 Windows·Linux·macOS 독립 앱과 Calibre 설치용 ZIP은 [GitHub Releases](https://github.com/leechis7/bookpress/releases)에서 받을 수 있습니다. Bookpress 소스는 [AGPL-3.0](LICENSE)이며, 배포 파일에 포함된 라이브러리의 라이선스와 소스는 [제3자 소프트웨어 안내](THIRD_PARTY_NOTICES.md)를 참고하세요.
 
-## 사용 방법
+## 독립 앱 사용 방법
 
-1. Linux에서 프로젝트 폴더의 `./run.sh`를 실행합니다. 설치가 필요한 경우 아래 설치 절차를 따릅니다.
+1. [GitHub Releases](https://github.com/leechis7/bookpress/releases)에서 운영체제에 맞는 파일을 내려받아 실행합니다. Linux에서 소스로 실행할 때는 프로젝트 폴더의 `./run.sh`를 사용합니다.
 2. 파일을 창에 끌어다 놓거나 **파일 선택**을 누릅니다. PDF와 EPUB을 섞어 여러 권 선택할 수 있습니다.
-3. 압축 방식과 저장 위치를 확인하고 **압축 시작**을 누릅니다.
+3. 압축 방식과 저장 위치를 확인하고 **압축 시작**을 누릅니다. 처음 열면 **권장 압축**이 선택됩니다.
 4. 완료된 행을 두 번 클릭하면 결과 파일이 열립니다. 오류 설명은 상태 칸에 마우스를 올려 확인합니다.
 
 기본 저장 위치는 각 원본 폴더입니다. 예를 들어 `여행.epub`은 `여행_recommended.epub`으로 저장됩니다. 이름이 겹치면 ` (2)`부터 번호를 붙입니다. 용량이 줄지 않으면 사본을 만들지 않고 **원본 유지**로 표시합니다. 일괄 작업을 중지하면 현재 파일까지 처리합니다.
+
+## Calibre 플러그인 설치 및 사용
+
+[Bookpress-Calibre.zip 다운로드](https://github.com/leechis7/bookpress/releases/latest/download/Bookpress-Calibre.zip)
+
+Calibre 8 이상에서 **환경설정 → 플러그인 → 파일에서 플러그인 불러오기**를 열고, 받은 ZIP을 그대로 선택합니다. Calibre를 재시작하면 상단 도구 모음과 서재 책의 우클릭 메뉴에 **Bookpress로 압축**이 추가됩니다. 이후 표시 위치는 **환경설정 → 도구 모음 및 메뉴**에서 바꿀 수 있습니다.
+
+서재에서 PDF나 EPUB이 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식을 고른 다음 아래 두 가지 중 하나를 선택합니다. 한 책에 두 형식이 있으면 모두 처리하며, 용량이 줄어든 파일만 저장하거나 교체합니다.
+
+- **폴더에 사본 저장**이 기본 선택입니다. 지정한 폴더에 압축 사본을 저장합니다.
+- **서재 파일 교체 (원본 백업)**는 기존 책의 같은 형식을 교체합니다. 먼저 `ORIGINAL_PDF` 또는 `ORIGINAL_EPUB`를 만들고 검증합니다. 이미 다른 버전의 Calibre 백업이 있으면 해당 백업을 유지하고 교체 직전 파일은 책 폴더의 `data/Bookpress`에 보관합니다. 결과 상세에서 파일별 백업 위치를 확인할 수 있습니다.
+
+원본으로 돌아가려면 Calibre 책 상세의 형식 목록에서 `ORIGINAL_PDF` 또는 `ORIGINAL_EPUB`를 우클릭해 **복원**합니다. 복원 후에는 Calibre가 해당 `ORIGINAL_` 항목을 제거합니다. `data/Bookpress`에 있는 직전 버전은 같은 책에 PDF 또는 EPUB 형식으로 다시 추가할 수 있습니다. 백업도 디스크 공간을 차지하므로, 서재에서 사용하는 전체 용량은 줄지 않을 수 있습니다.
+
+플러그인은 독립 앱과 같은 압축 엔진을 Calibre 안에서 실행합니다. 첫 PDF 압축 때 ZIP에 포함된 운영체제별 PyMuPDF를 Calibre 캐시에 풉니다. ZIP에는 Windows x64, Linux x64·ARM64, macOS Intel·Apple Silicon용 휠과 라이선스 사본이 들어 있습니다. [PyMuPDF 라이선스 및 소스](https://pypi.org/project/PyMuPDF/1.27.2.3/)
 
 ## 압축 기준
 
@@ -68,18 +86,7 @@ Calibre 설치용 ZIP만 필요하면 **Build only the Calibre plugin**을 선�
 - **Linux**는 `tar -xzf Bookpress-Linux-x64.tar.gz`로 압축을 풀고 `./Bookpress`를 실행합니다. Ubuntu 24.04 기반 데스크톱 환경에서 빌드하며 Qt용 시스템 라이브러리가 필요합니다.
 - **macOS**는 CPU에 맞는 묶음을 풀고 `Bookpress.app`을 엽니다. 빌드에는 Apple 공증이 포함되지 않습니다.
 
-### Calibre 플러그인 설치 및 사용
-
-Calibre 8 이상에서 **환경설정 → 플러그인 → 파일에서 플러그인 불러오기**로 `Bookpress-Calibre.zip`을 설치하고 재시작합니다. 재시작하면 상단 도구 모음과 서재 책의 우클릭 메뉴에 **Bookpress로 압축**이 추가됩니다. 이후 표시 위치는 **환경설정 → 도구 모음 및 메뉴**에서 바꿀 수 있습니다.
-
-서재에서 PDF나 EPUB이 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식을 고른 다음 아래 두 가지 중 하나를 선택합니다. 한 책에 두 형식이 있으면 모두 처리하며, 용량이 줄어든 파일만 저장하거나 교체합니다.
-
-- **폴더에 사본 저장**이 기본 선택입니다. 지정한 폴더에 압축 사본을 저장합니다.
-- **서재 파일 교체 (원본 백업)**는 기존 책의 같은 형식을 교체합니다. 먼저 `ORIGINAL_PDF` 또는 `ORIGINAL_EPUB`를 만들고 검증합니다. 이미 다른 버전의 Calibre 백업이 있으면 해당 백업을 유지하고 교체 직전 파일은 책 폴더의 `data/Bookpress`에 보관합니다. 결과 상세에서 파일별 백업 위치를 확인할 수 있습니다.
-
-원본으로 돌아가려면 Calibre 책 상세의 형식 목록에서 `ORIGINAL_PDF` 또는 `ORIGINAL_EPUB`를 우클릭해 **복원**합니다. 복원 후에는 Calibre가 해당 `ORIGINAL_` 항목을 제거합니다. `data/Bookpress`에 있는 직전 버전은 같은 책에 PDF 또는 EPUB 형식으로 다시 추가할 수 있습니다. 백업도 디스크 공간을 차지하므로, 서재에서 사용하는 전체 용량은 줄지 않을 수 있습니다.
-
-플러그인은 독립 앱과 같은 압축 엔진을 Calibre 안에서 실행합니다. 첫 PDF 압축 때 ZIP에 포함된 운영체제별 PyMuPDF를 Calibre 캐시에 풉니다. ZIP에는 Windows x64, Linux x64·ARM64, macOS Intel·Apple Silicon용 휠과 라이선스 사본이 들어 있습니다. [PyMuPDF 라이선스 및 소스](https://pypi.org/project/PyMuPDF/1.27.2.3/)
+### Calibre 플러그인 직접 빌드
 
 개발용 ZIP은 pip가 있는 Python에서 `python3 scripts/build_calibre_plugin.py`로 만듭니다. 처음 빌드에는 PyPI에서 플랫폼별 휠을 받을 인터넷 연결이 필요합니다. 출력은 `dist/Bookpress-Calibre.zip`입니다.
 
