@@ -115,12 +115,13 @@ def main():
                 for i, source in enumerate((bad, azw3)):
                     row = window.table.topLevelItem(i)
                     copy = Path(row.data(0, Qt.ItemDataRole.UserRole))
-                    assert copy.parent == window.output_dir and copy.read_bytes() == source.read_bytes()
+                    assert copy.parent.samefile(window.output_dir), (copy, window.output_dir)
+                    assert copy.read_bytes() == source.read_bytes(), (copy, source)
                 with patch("bookpress.gui.QDesktopServices.openUrl") as open_url:
                     window.open_result(row, 0)
-                    assert Path(open_url.call_args.args[0].toLocalFile()) == copy
+                    assert Path(open_url.call_args.args[0].toLocalFile()).samefile(copy)
                     window.reveal()
-                    assert Path(open_url.call_args.args[0].toLocalFile()) == window.output_dir
+                    assert Path(open_url.call_args.args[0].toLocalFile()).samefile(window.output_dir)
 
                 window.clear_books()
                 window.add_files([str(azw3)])
