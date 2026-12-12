@@ -1,4 +1,4 @@
-"""Optimize EPUB images in their original file format."""
+"""Optimize e-book images in their original file format."""
 
 from io import BytesIO
 
@@ -7,7 +7,7 @@ from PIL import Image
 from .profiles import PROFILES
 
 
-def optimize_image(data: bytes, mode: str) -> bytes:
+def optimize_image(data: bytes, mode: str, *, resize: bool = True) -> bytes:
     if mode == "lossless":
         return data
     profile = PROFILES[mode]
@@ -26,7 +26,8 @@ def optimize_image(data: bytes, mode: str) -> bytes:
                 for key in ("icc_profile", "exif", "dpi", "xmp")
                 if key in image.info
             }
-            image.thumbnail((profile.long_edge, profile.long_edge), Image.Resampling.LANCZOS)
+            if resize:
+                image.thumbnail((profile.long_edge, profile.long_edge), Image.Resampling.LANCZOS)
             if fmt == "PNG":
                 options["optimize"] = True
             else:

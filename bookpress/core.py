@@ -6,9 +6,10 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_ISREG
 from tempfile import TemporaryDirectory
 
-from .epub import compress_epub
+from . import SUPPORTED_FORMATS
 from .profiles import DEFAULT_MODE, PROFILES
 
 
@@ -42,6 +43,39 @@ def _publish(temp: Path, target: Path) -> None:
             raise
 
 
+def _publish_numbered(temp: Path, directory: Path, source: Path, suffix: str) -> Path:
+    index = 1
+    while True:
+        number = f" ({index})" if index > 1 else ""
+        target = directory / f"{source.stem}_{suffix}{number}{source.suffix}"
+        try:
+            _publish(temp, target)
+            return target
+        except FileExistsError:
+            index += 1
+
+
+def _same_version(original: os.stat_result, current: os.stat_result) -> bool:
+    return os.path.samestat(original, current) and (
+        original.st_size, original.st_mtime_ns
+    ) == (current.st_size, current.st_mtime_ns)
+
+
+def copy_original(source: Path, output_dir: Path, reason: str) -> Path:
+    source = source.expanduser().absolute()
+    original = source.stat()
+    if not S_ISREG(original.st_mode):
+        raise OSError(f"일반 파일만 복사할 수 있습니다. {source}")
+    directory = output_dir.expanduser().absolute()
+    directory.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".bookpress-", dir=directory) as scratch:
+        temp = Path(scratch) / "original"
+        shutil.copyfile(source, temp)
+        if not _same_version(original, source.stat()) or temp.stat().st_size != original.st_size:
+            raise OSError("복사 중 원본이 변경되었습니다.")
+        return _publish_numbered(temp, directory, source, reason)
+
+
 def compress(
     source: Path,
     mode: str = DEFAULT_MODE,
@@ -51,14 +85,21 @@ def compress(
     source = Path(source).expanduser().absolute()
     if mode not in PROFILES:
         raise ValueError("압축 방식을 확인해 주세요.")
-    if source.suffix.lower() == ".pdf":
+    extension = source.suffix.lower()
+    if extension == ".pdf":
         from .pdf import compress_pdf
 
         engine = compress_pdf
-    elif source.suffix.lower() == ".epub":
+    elif extension == ".epub":
+        from .epub import compress_epub
+
         engine = compress_epub
+    elif extension == ".azw3":
+        from .azw3 import compress_azw3
+
+        engine = compress_azw3
     else:
-        raise ValueError("PDF와 EPUB 파일만 지원합니다.")
+        raise ValueError(f"{'·'.join(SUPPORTED_FORMATS)} 파일만 지원합니다.")
     if not source.is_file():
         raise FileNotFoundError(f"파일을 찾을 수 없습니다. {source}")
     original = source.stat()
@@ -67,25 +108,14 @@ def compress(
     directory = Path(output_dir).expanduser().absolute() if output_dir else source.parent
     directory.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".bookpress-", dir=directory) as scratch:
-        temp = Path(scratch) / ("book" + source.suffix.lower())
+        temp = Path(scratch) / ("book" + extension)
         engine(source, temp, mode, progress or (lambda done, total: None))
-        current = source.stat()
-        if not os.path.samestat(original, current) or (
-            original.st_size, original.st_mtime_ns
-        ) != (current.st_size, current.st_mtime_ns):
+        if not _same_version(original, source.stat()):
             raise ValueError("압축 중 원본이 변경되었습니다. 다시 시도해 주세요.")
         after = temp.stat().st_size
         if not after:
             raise ValueError("압축 결과가 비어 있습니다.")
         if after >= original.st_size:
             return Result(None, original.st_size, original.st_size)
-        suffix = f"_{mode}"
-        index = 1
-        while True:
-            number = f" ({index})" if index > 1 else ""
-            target = directory / f"{source.stem}{suffix}{number}{source.suffix}"
-            try:
-                _publish(temp, target)
-                return Result(target, original.st_size, after)
-            except FileExistsError:
-                index += 1
+        target = _publish_numbered(temp, directory, source, mode)
+        return Result(target, original.st_size, after)

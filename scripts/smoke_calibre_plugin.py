@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 from random import Random
+from struct import pack_into, unpack_from
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -23,6 +24,18 @@ from qt.core import QApplication, QMainWindow, QModelIndex
 def check(condition, message):
     if not condition:
         raise RuntimeError(message)
+
+
+def check_azw3(path):
+    # Calibre is a reader for this integration check. Bookpress only edits image records.
+    from calibre.ebooks.oeb.polish.container import get_container
+    from calibre.ebooks.oeb.polish.toc import get_toc
+
+    book = get_container(str(path), tweak_mode=True)
+    text = "".join("".join(book.parsed(name).itertext()) for name, _ in book.spine_names)
+    check("한글 본문 확인" in text and "Second chapter text." in text, "The AZW3 text changed")
+    titles = {entry.title for entry in get_toc(book).iterdescendants()}
+    check({"First chapter", "Second chapter"} <= titles, "The AZW3 table of contents changed")
 
 
 def make_pdf(path):
@@ -55,6 +68,7 @@ def make_pdf(path):
 def main():
     app = QApplication([])
     plugin = next(plugin for plugin in initialized_plugins() if plugin.name == "Bookpress")
+    has_azw3 = plugin.version >= (0, 3, 0)
     from calibre_plugins.bookpress import ui
 
     # Calibre limits Windows library paths to fewer than 89 characters.
@@ -82,7 +96,18 @@ def main():
         check(db.add_format(good, "PDF", str(pdf), run_hooks=False), "Could not add PDF")
         check(db.add_format(bad, "EPUB", str(invalid), run_hooks=False), "Could not add invalid EPUB")
         check(db.add_format(other, "TXT", str(invalid), run_hooks=False), "Could not add TXT")
-        original = {fmt: db.format_hash(good, fmt) for fmt in ("PDF", "EPUB")}
+        formats = ("PDF", "EPUB", "AZW3") if has_azw3 else ("PDF", "EPUB")
+        if has_azw3:
+            azw3 = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "bookpress.azw3"
+            check(db.add_format(good, "AZW3", str(azw3), run_hooks=False), "Could not add AZW3")
+            protected_data = bytearray(azw3.read_bytes())
+            record_zero = unpack_from(">I", protected_data, 78)[0]
+            pack_into(">H", protected_data, record_zero + 12, 2)
+            protected = root / "protected.azw3"
+            protected.write_bytes(protected_data)
+            check(db.add_format(bad, "AZW3", str(protected), run_hooks=False), "Could not add protected AZW3")
+        original = {fmt: db.format_hash(good, fmt) for fmt in formats}
+        failures = 2 if has_azw3 else 1
         refreshes = []
         out = root / "압축 사본"
         out.mkdir()
@@ -132,7 +157,9 @@ def main():
                 job.start_work()
                 app.processEvents()
                 check(not job.failed, job.details)
-                check(job.result[:3] == (2, 0, 1), job.result)
+                saved, unchanged = (2, 1) if mode == "무손실 압축" else (3, 0)
+                expected = (saved, unchanged, failures) if has_azw3 else (2, 0, failures)
+                check(job.result[:3] == expected, job.result)
             check(result_dialog.call_count == 3, "The toolbar did not display the results")
 
         outputs = sorted(out.glob("*.epub"))
@@ -153,6 +180,13 @@ def main():
                 width = doc[0].get_images()[0][2]
                 check(width == 640 if mode == "lossless" else width < 640, "Unexpected PDF image width")
             print(f"PDF {mode}: {pdf.stat().st_size} -> {output.stat().st_size} bytes, image width {width}")
+        if has_azw3:
+            outputs = sorted(out.glob("*.azw3"))
+            check(len(outputs) == 2, "Expected two smaller AZW3 copies and no lossless copy")
+            for output in outputs:
+                check(output.stat().st_size < azw3.stat().st_size, "The AZW3 did not shrink")
+            check_azw3(outputs[0])
+            check(db.format_hash(bad, "AZW3") == sha256(protected_data).hexdigest(), "The DRM AZW3 changed")
         print(f"Bundled PyMuPDF {pymupdf.__version__} on {sys.platform}/{platform.machine()}")
         for fmt, digest in original.items():
             check(db.format_hash(good, fmt) == digest, f"The library {fmt} changed")
@@ -172,25 +206,35 @@ def main():
                 first = jobs[-1]
                 first.start_work()
                 app.processEvents()
-                check(not first.failed and first.result[:3] == (2, 0, 1), first.result)
+                check(not first.failed and first.result[:3] == (2, int(has_azw3), failures), first.result)
                 first_pdf = db.format(good, "PDF")
                 check(len(first_pdf) < pdf.stat().st_size, "The PDF in the library did not shrink")
                 check(len(db.format(good, "EPUB")) < source.stat().st_size, "The EPUB in the library did not shrink")
-                for fmt, digest in original.items():
-                    check(db.format_hash(good, f"ORIGINAL_{fmt}") == digest, f"Missing {fmt} backup")
+                for fmt in ("PDF", "EPUB"):
+                    check(db.format_hash(good, f"ORIGINAL_{fmt}") == original[fmt], f"Missing {fmt} backup")
                 check(not db.has_format(bad, "ORIGINAL_EPUB"), "Invalid book got an original backup")
+                if has_azw3:
+                    check(not db.has_format(good, "ORIGINAL_AZW3"), "Unchanged AZW3 got a backup")
 
                 mode = "권장 압축"
                 action.qaction.trigger()
                 second = jobs[-1]
                 second.start_work()
                 app.processEvents()
-                check(not second.failed and second.result[:3] == (1, 1, 1), second.result)
+                expected = (2, 1, failures) if has_azw3 else (1, 1, failures)
+                check(not second.failed and second.result[:3] == expected, second.result)
                 check(len(db.format(good, "PDF")) < len(first_pdf), "The second PDF did not shrink")
                 check(db.format_hash(good, "ORIGINAL_PDF") == original["PDF"], "Existing backup overwritten")
                 backups = db.list_extra_files(good, pattern="data/Bookpress/*.pdf")
                 check(len(backups) == 1 and Path(backups[0].file_path).read_bytes() == first_pdf,
                       "The version immediately before replacement was not kept")
+                if has_azw3:
+                    check(db.format_hash(good, "ORIGINAL_AZW3") == original["AZW3"], "Missing AZW3 backup")
+                    check(not db.has_format(bad, "ORIGINAL_AZW3"), "DRM AZW3 got a backup")
+                    replacement = root / "replacement.azw3"
+                    replacement.write_bytes(db.format(good, "AZW3"))
+                    check(replacement.stat().st_size < azw3.stat().st_size, "The library AZW3 did not shrink")
+                    check_azw3(replacement)
                 check(len(refreshes) == 2 and result_dialog.call_count == 2, "The affected library view did not refresh")
                 folder_dialog.getExistingDirectory.assert_not_called()
 
@@ -239,7 +283,7 @@ def main():
                 raise RuntimeError("Replacement did not detect the concurrent edit")
             print("PASS: export and replace, backup versions and failures, Calibre restore, rollback, concurrent edit")
         db.close()
-        print("PASS: installed plugin, bundled PyMuPDF, toolbar action, PDF and EPUB, Korean paths, original preservation")
+        print(f"PASS: installed plugin, bundled PyMuPDF, toolbar action, {', '.join(formats)}, Korean paths, original preservation")
 
 
 if __name__ == "__main__":

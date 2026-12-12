@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN_FILES = ("__init__.py", "plugin-import-name-bookpress.txt", "ui.py", "worker.py", "native.py")
-ENGINE_FILES = ("__init__.py", "core.py", "epub.py", "images.py", "pdf.py", "profiles.py")
+ENGINE_FILES = ("__init__.py", "azw3.py", "core.py", "epub.py", "images.py", "pdf.py", "profiles.py")
 VERSION = "1.27.2.3"
 # SHA-256 values from https://pypi.org/project/PyMuPDF/1.27.2.3/#files
 WHEELS = {

@@ -1,8 +1,8 @@
 # Bookpress
 
-Bookpress는 PDF와 EPUB을 컴퓨터 안에서 압축하는 **독립 데스크톱 앱과 Calibre 플러그인**입니다. 두 버전 모두 같은 압축 엔진을 사용하며, 파일은 외부로 전송하지 않습니다.
+Bookpress는 PDF·EPUB·AZW3를 컴퓨터 안에서 압축하는 **독립 데스크톱 앱과 Calibre 플러그인**입니다. 두 버전 모두 같은 압축 엔진을 사용하며, 파일은 외부로 전송하지 않습니다. AZW3는 0.3.0부터 지원합니다.
 
-- **독립 앱** (Windows·Linux·macOS) — PDF와 EPUB 여러 권을 끌어다 놓고 한 번에 압축할 수 있습니다. [독립 앱 사용 방법](#독립-앱-사용-방법)
+- **독립 앱** (Windows·Linux·macOS) — PDF·EPUB·AZW3 여러 권을 끌어다 놓고 한 번에 압축할 수 있습니다. 패키지 실행에 Calibre 설치가 필요 없습니다. [독립 앱 사용 방법](#독립-앱-사용-방법)
 - **Calibre 플러그인** (Calibre 8 이상) — 서재에서 선택한 책을 압축해 폴더에 사본을 저장하거나, 원본을 백업한 뒤 서재 파일을 바로 교체할 수 있습니다. 상단 도구 모음과 책의 우클릭 메뉴에서 실행합니다. [Calibre 설치 및 사용](#calibre-플러그인-설치-및-사용)
 
 Windows·Linux·macOS 독립 앱과 Calibre 설치용 ZIP은 [GitHub Releases](https://github.com/leechis7/bookpress/releases)에서 받을 수 있습니다. Bookpress 소스는 [AGPL-3.0](LICENSE)이며, 배포 파일에 포함된 라이브러리의 라이선스와 소스는 [제3자 소프트웨어 안내](THIRD_PARTY_NOTICES.md)를 참고하세요.
@@ -10,11 +10,13 @@ Windows·Linux·macOS 독립 앱과 Calibre 설치용 ZIP은 [GitHub Releases](h
 ## 독립 앱 사용 방법
 
 1. [GitHub Releases](https://github.com/leechis7/bookpress/releases)에서 운영체제에 맞는 파일을 내려받아 실행합니다. Linux에서 소스로 실행할 때는 프로젝트 폴더의 `./run.sh`를 사용합니다.
-2. 파일을 창에 끌어다 놓거나 **파일 선택**을 누릅니다. PDF와 EPUB을 섞어 여러 권 선택할 수 있습니다.
+2. 파일을 창에 끌어다 놓거나 **파일 선택**을 누릅니다. PDF·EPUB·AZW3를 섞어 여러 권 선택할 수 있습니다.
 3. 압축 방식과 저장 위치를 확인하고 **압축 시작**을 누릅니다. 처음 열면 **권장 압축**이 선택됩니다.
 4. 완료된 행을 두 번 클릭하면 결과 파일이 열립니다. 오류 설명은 상태 칸에 마우스를 올려 확인합니다.
 
-기본 저장 위치는 각 원본 폴더입니다. 예를 들어 `여행.epub`은 `여행_recommended.epub`으로 저장됩니다. 이름이 겹치면 ` (2)`부터 번호를 붙입니다. 용량이 줄지 않으면 사본을 만들지 않고 **원본 유지**로 표시합니다. 일괄 작업을 중지하면 현재 파일까지 처리합니다.
+기본 저장 위치는 각 원본 폴더입니다. 예를 들어 `여행.epub`은 `여행_recommended.epub`으로 저장됩니다. 기본 위치에서는 용량이 줄어든 압축본만 저장합니다.
+
+**폴더 변경**으로 저장 폴더를 지정하면 압축본과 함께 압축되지 않은 파일의 원본 사본도 저장합니다. 예를 들어 `여행_원본유지-용량감소없음.epub`이나 `보고서_압축실패-암호화.pdf`처럼 확장자 앞에 짧은 사유를 붙입니다. 이름이 겹치면 ` (2)`부터 번호를 붙입니다. 일괄 작업을 중지하면 현재 파일까지 처리합니다.
 
 ## Calibre 플러그인 설치 및 사용
 
@@ -22,18 +24,18 @@ Windows·Linux·macOS 독립 앱과 Calibre 설치용 ZIP은 [GitHub Releases](h
 
 Calibre 8 이상에서 **환경설정 → 플러그인 → 파일에서 플러그인 불러오기**를 열고, 받은 ZIP을 그대로 선택합니다. Calibre를 재시작하면 상단 도구 모음과 서재 책의 우클릭 메뉴에 **Bookpress로 압축**이 추가됩니다. 이후 표시 위치는 **환경설정 → 도구 모음 및 메뉴**에서 바꿀 수 있습니다.
 
-서재에서 PDF나 EPUB이 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식을 고른 다음 아래 두 가지 중 하나를 선택합니다. 한 책에 두 형식이 있으면 모두 처리하며, 용량이 줄어든 파일만 저장하거나 교체합니다.
+서재에서 PDF·EPUB·AZW3가 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식을 고른 다음 아래 두 가지 중 하나를 선택합니다. 한 책에 지원 형식이 여러 개 있으면 모두 처리하며, 용량이 줄어든 파일만 저장하거나 교체합니다.
 
 - **폴더에 사본 저장**이 기본 선택입니다. 지정한 폴더에 압축 사본을 저장합니다.
-- **서재 파일 교체 (원본 백업)**는 기존 책의 같은 형식을 교체합니다. 먼저 `ORIGINAL_PDF` 또는 `ORIGINAL_EPUB`를 만들고 검증합니다. 이미 다른 버전의 Calibre 백업이 있으면 해당 백업을 유지하고 교체 직전 파일은 책 폴더의 `data/Bookpress`에 보관합니다. 결과 상세에서 파일별 백업 위치를 확인할 수 있습니다.
+- **서재 파일 교체 (원본 백업)**는 기존 책의 같은 형식을 교체합니다. 먼저 `ORIGINAL_PDF`, `ORIGINAL_EPUB`, `ORIGINAL_AZW3` 중 해당 형식의 백업을 만들고 검증합니다. 이미 다른 버전의 Calibre 백업이 있으면 해당 백업을 유지하고 교체 직전 파일은 책 폴더의 `data/Bookpress`에 보관합니다. 결과 상세에서 파일별 백업 위치를 확인할 수 있습니다.
 
-원본으로 돌아가려면 Calibre 책 상세의 형식 목록에서 `ORIGINAL_PDF` 또는 `ORIGINAL_EPUB`를 우클릭해 **복원**합니다. 복원 후에는 Calibre가 해당 `ORIGINAL_` 항목을 제거합니다. `data/Bookpress`에 있는 직전 버전은 같은 책에 PDF 또는 EPUB 형식으로 다시 추가할 수 있습니다. 백업도 디스크 공간을 차지하므로, 서재에서 사용하는 전체 용량은 줄지 않을 수 있습니다.
+원본으로 돌아가려면 Calibre 책 상세의 형식 목록에서 해당 `ORIGINAL_` 항목을 우클릭해 **복원**합니다. 복원 후에는 Calibre가 해당 항목을 제거합니다. `data/Bookpress`에 있는 직전 버전은 같은 책에 원래 형식으로 다시 추가할 수 있습니다. 백업도 디스크 공간을 차지하므로, 서재에서 사용하는 전체 용량은 줄지 않을 수 있습니다.
 
 플러그인은 독립 앱과 같은 압축 엔진을 Calibre 안에서 실행합니다. 첫 PDF 압축 때 ZIP에 포함된 운영체제별 PyMuPDF를 Calibre 캐시에 풉니다. ZIP에는 Windows x64, Linux x64·ARM64, macOS Intel·Apple Silicon용 휠과 라이선스 사본이 들어 있습니다. [PyMuPDF 라이선스 및 소스](https://pypi.org/project/PyMuPDF/1.27.2.3/)
 
 ## 압축 기준
 
-| 방식 | 명령행 옵션 | PDF 이미지 목표 | EPUB 이미지 긴 변 | JPEG 품질 설정 |
+| 방식 | 명령행 옵션 | PDF 이미지 목표 | EPUB·AZW3 이미지 긴 변 | JPEG 품질 설정 |
 |---|---|---:|---:|---:|
 | 무손실 압축 | lossless | 원본 유지 | 원본 유지 | 원본 유지 |
 | 낮은 압축 | light | 240 dpi | 3,200 px | 92 |
@@ -44,6 +46,7 @@ Bookpress의 자체 설정값입니다. JPEG 품질은 인코더에 전달하는
 
 - **PDF**에서 무손실 모드는 중복 객체를 정리하고 데이터와 글꼴을 압축합니다. 세 가지 손실 모드에서는 컬러와 회색조 이미지도 처리합니다. 본문 텍스트와 벡터를 유지하며 1비트 흑백 스캔은 이미지 재압축에서 제외합니다.
 - **EPUB**에서 무손실 모드는 각 항목의 원래 내용을 그대로 두고 ZIP을 다시 압축합니다. 나머지 모드에서는 JPEG, PNG, WebP를 같은 형식으로 최적화합니다. 작은 아이콘, 애니메이션, 색인 색상 이미지, 64 MiB 또는 4,800만 픽셀 초과 이미지 등은 원래 데이터를 유지합니다. 이미지 자체의 가로·세로 크기에 의존하는 책은 축소 후 배치가 달라질 수 있습니다.
+- **AZW3**는 DRM이 없는 단독 KF8 파일을 지원합니다. JPEG·PNG 본문 이미지와 레코드 위치만 갱신해 본문, 목차, 내장 글꼴과 메타데이터를 보존합니다. 책에 표지·썸네일로 표시된 이미지는 그대로 복사하며, 고정 레이아웃으로 표시된 책은 이미지 픽셀 크기를 유지합니다. 무손실 모드는 원본 유지로 처리합니다.
 - 암호화·전자 서명이 감지된 PDF와 DRM·전자 서명이 감지된 EPUB은 건너뜁니다. 표준 글꼴 난독화가 적용된 EPUB은 해당 글꼴을 그대로 복사합니다.
 
 ## 다른 컴퓨터에서 설치
@@ -77,8 +80,8 @@ Calibre 설치용 ZIP만 필요하면 **Build only the Calibre plugin**을 선�
 
 | 아티팩트 | 사용 방법 | 지원 형식 |
 |---|---|---|
-| `Bookpress-Standalone` | 운영체제에 맞는 Windows x64, Linux x64, macOS Apple Silicon 또는 macOS Intel 패키지를 풀어서 실행 | PDF, EPUB |
-| `Bookpress-Calibre` | 다운로드한 아티팩트를 풀고 그 안의 `Bookpress-Calibre.zip`을 Calibre에 설치 | PDF, EPUB |
+| `Bookpress-Standalone` | 운영체제에 맞는 Windows x64, Linux x64, macOS Apple Silicon 또는 macOS Intel 패키지를 풀어서 실행 | PDF, EPUB, AZW3 |
+| `Bookpress-Calibre` | 다운로드한 아티팩트를 풀고 그 안의 `Bookpress-Calibre.zip`을 Calibre에 설치 | PDF, EPUB, AZW3 |
 
 독립 앱에는 플랫폼별 SHA-256 확인 파일이 포함됩니다. `v`로 시작하는 태그를 푸시할 때도 빌드하며, 결과는 30일 보관합니다.
 
@@ -120,7 +123,7 @@ py -3 -m venv .venv-build
 .\.venv-build\Scripts\python.exe scripts\build_windows.py
 ```
 
-빌드 검증은 PDF·EPUB의 네 가지 압축 방식, 한글과 공백이 있는 경로, 원본 보존,
+빌드 검증은 PDF·EPUB·AZW3의 네 가지 압축 방식, 한글과 공백이 있는 경로, 원본 보존,
 오류 후 다음 파일 처리, GUI와 EXE 압축 작업 간 진행률·결과 전달을 확인합니다.
 실제 Windows 화면의 표시 상태는 생성된 EXE를 열어 확인하세요.
 
@@ -132,9 +135,9 @@ PyInstaller는 대상 운영체제에서 빌드해야 하므로 이 Windows 빌�
 ## 명령행
 
 ```sh
-./run.sh "소설.epub" "연구 자료.pdf"
+./run.sh "소설.epub" "연구 자료.pdf" "킨들 책.azw3"
 ./run.sh --mode lossless --output-dir ./압축본 "원본.pdf"
 ./run.sh -m extreme -o ./압축본 "화보.epub"
 ```
 
-가상 환경에서 `python -m bookpress` 뒤에 같은 옵션을 붙일 수 있습니다. 하나라도 오류가 발생하면 나머지 파일을 처리한 뒤 종료 코드 1을 반환합니다. 테스트는 프로젝트 폴더에서 `python -m unittest discover -s tests -v`로 실행합니다.
+가상 환경에서 `python -m bookpress` 뒤에 같은 옵션을 붙일 수 있습니다. `-o`를 지정하면 압축되지 않은 파일의 원본 사본도 사유를 붙여 같은 폴더에 저장합니다. 하나라도 오류가 발생하면 나머지 파일을 처리한 뒤 종료 코드 1을 반환합니다. 테스트는 프로젝트 폴더에서 `python -m unittest discover -s tests -v`로 실행합니다.

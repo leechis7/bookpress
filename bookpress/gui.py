@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QProcess, QProcessEnvironment, QRectF, Qt, QUrl
+from PyQt6.QtCore import QPointF, QProcess, QProcessEnvironment, QRectF, Qt, QThreadPool, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import (
     QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
@@ -15,13 +15,19 @@ from PyQt6.QtWidgets import (
 
 ROOT = Path(__file__).resolve().parent.parent
 if __package__ == "bookpress":
+    from . import SUPPORTED_FORMATS
     from .profiles import DEFAULT_MODE, PROFILES
-    from .runtime import worker_command
+    from .runtime import WORKER_FAILED, original_copy_event, worker_command
 else:  # Calibre's bundled Qt is also usable without installing PyQt6.
     sys.path.insert(0, str(ROOT))
+    from bookpress import SUPPORTED_FORMATS
     from bookpress.profiles import DEFAULT_MODE, PROFILES
-    from bookpress.runtime import worker_command
+    from bookpress.runtime import WORKER_FAILED, original_copy_event, worker_command
 
+BOOK_EXTENSIONS = tuple(f".{fmt.lower()}" for fmt in SUPPORTED_FORMATS)
+BOOK_FILTER = " ".join(f"*{name}" for ext in BOOK_EXTENSIONS for name in (ext, ext.upper()))
+DEFAULT_SAVE_HINT = "원본을 보존하고 용량이 줄어든 파일만 저장합니다."
+FOLDER_SAVE_HINT = "압축본과 원본 사본을 모읍니다. 압축되지 않은 파일은 이름에 사유를 붙입니다."
 TEAL = "#086857"
 INK = "#172e2c"
 MUTED = "#5d706e"
@@ -162,6 +168,8 @@ class ModeButton(QPushButton):
 
 
 class Window(QWidget):
+    original_copy_finished = pyqtSignal(dict)
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Bookpress · 전자책 압축")
@@ -177,6 +185,7 @@ class Window(QWidget):
         self.process.readyReadStandardOutput.connect(self.read_events)
         self.process.finished.connect(self.finished)
         self.process.errorOccurred.connect(self.process_error)
+        self.original_copy_finished.connect(self.show_result)
         self.process.setWorkingDirectory(str(ROOT))
         env = QProcessEnvironment.systemEnvironment()
         if not getattr(sys, "frozen", False) and "calibre" in sys.executable.lower():
@@ -192,7 +201,7 @@ class Window(QWidget):
         header.addWidget(BookArt(small=True))
         header.addWidget(label("Bookpress", "brand"))
         header.addStretch()
-        header.addWidget(label("PDF  ·  EPUB   전자책 압축"))
+        header.addWidget(label(f"{'  ·  '.join(SUPPORTED_FORMATS)}   전자책 압축"))
         layout.addLayout(header)
         self.stack = QStackedWidget()
         drop = QFrame()
@@ -202,7 +211,7 @@ class Window(QWidget):
         box.addStretch()
         box.addWidget(BookArt(), alignment=CENTER)
         box.addWidget(label("여기에 전자책을 끌어다 놓으세요", "prompt"), alignment=CENTER)
-        box.addWidget(label("PDF와 EPUB을 한 번에 여러 권 선택할 수 있어요."), alignment=CENTER)
+        box.addWidget(label("여러 권을 한 번에 압축할 수 있어요."), alignment=CENTER)
         box.addSpacing(4)
         box.addWidget(button("파일 선택", self.pick, "primary"), alignment=CENTER)
         box.addStretch()
@@ -271,7 +280,7 @@ class Window(QWidget):
         rule.setFixedHeight(1)
         layout.addWidget(rule)
         bottom = QHBoxLayout()
-        self.status = label("원본을 보존하고 용량이 줄어든 파일만 저장합니다.")
+        self.status = label(DEFAULT_SAVE_HINT)
         self.status.setWordWrap(True)
         bottom.addWidget(self.status, 1)
         self.open_folder = button("결과 폴더 열기", self.reveal)
@@ -288,12 +297,12 @@ class Window(QWidget):
         self.mode = next(key for key, btn in self.modes.items() if btn.isChecked())
         profile = PROFILES[self.mode]
         self.info.setText(
-            f"PDF 목표 {profile.dpi} dpi   ·   EPUB 이미지 긴 변 {profile.long_edge:,} px"
-            if profile.dpi else "이미지 재인코딩 없이 파일 구조만 최적화"
+            f"PDF 목표 {profile.dpi} dpi   ·   EPUB·AZW3 이미지 긴 변 {profile.long_edge:,} px"
+            if profile.dpi else "PDF·EPUB 파일 구조 최적화 · AZW3 원본 유지"
         )
 
     def pick(self):
-        files, _ = QFileDialog.getOpenFileNames(self, "전자책 선택", "", "전자책 (*.pdf *.epub *.PDF *.EPUB)")
+        files, _ = QFileDialog.getOpenFileNames(self, "전자책 선택", "", f"전자책 ({BOOK_FILTER})")
         self.add_files(files)
 
     def dragEnterEvent(self, event):
@@ -311,7 +320,7 @@ class Window(QWidget):
             path = Path(filename).absolute()
             if path in self.books:
                 continue
-            if path.suffix.lower() not in {".pdf", ".epub"} or not path.is_file():
+            if path.suffix.lower() not in BOOK_EXTENSIONS or not path.is_file():
                 skipped += 1
                 continue
             self.books.append(path)
@@ -343,7 +352,7 @@ class Window(QWidget):
         self.start.setEnabled(bool(self.books))
         self.start.setText("압축 시작")
         self.open_folder.hide()
-        self.status.setText("원본을 보존하고 용량이 줄어든 파일만 저장합니다.")
+        self.status.setText(FOLDER_SAVE_HINT if self.output_dir else DEFAULT_SAVE_HINT)
         self.update_remove()
 
     def choose_folder(self):
@@ -354,12 +363,14 @@ class Window(QWidget):
             self.folder.setText(self.folder.fontMetrics().elidedText(
                 folder, Qt.TextElideMode.ElideMiddle, 330))
             self.reset.show()
+            self.status.setText(FOLDER_SAVE_HINT)
 
     def reset_folder(self):
         self.output_dir = None
         self.folder.setText("각 원본 파일과 같은 폴더")
         self.folder.setToolTip("")
         self.reset.hide()
+        self.status.setText(DEFAULT_SAVE_HINT)
 
     def open_result(self, row, column):
         path = row.data(0, Qt.ItemDataRole.UserRole)
@@ -388,7 +399,7 @@ class Window(QWidget):
             return
         self.set_busy(True)
         self.stop_requested = False
-        self.index = self.saved = self.errors = self.savings = 0
+        self.index = self.saved = self.copied = self.errors = self.savings = 0
         self.open_folder.hide()
         for i in range(len(self.books)):
             row = self.table.topLevelItem(i)
@@ -402,17 +413,19 @@ class Window(QWidget):
     def run_next(self):
         if self.index == len(self.books) or self.stop_requested:
             skipped = self.index - self.saved - self.errors
-            summary = f"{self.saved}권 저장  ·  {size_text(self.savings)} 절감"
+            summary = f"압축본 {self.saved}권  ·  {size_text(self.savings)} 절감"
+            if self.copied:
+                summary += f"  ·  원본 사본 {self.copied}권 저장"
             if skipped:
                 summary += f"  ·  원본 유지 {skipped}권"
             if self.errors:
                 summary += f"  ·  오류 {self.errors}권"
             if self.index < len(self.books):
                 summary += "  ·  중지됨"
-            if self.errors == 1 and len(self.books) == 1:
+            if self.errors == 1 and len(self.books) == 1 and not self.copied:
                 summary = self.row.toolTip(3)
             self.status.setText(summary)
-            self.open_folder.setVisible(bool(self.saved))
+            self.open_folder.setVisible(bool(self.saved or self.copied))
             self.set_busy(False)
             return
         self.status.setText(f"{self.index + 1} / {len(self.books)}권  ·  {PROFILES[self.mode].label} 중")
@@ -448,27 +461,52 @@ class Window(QWidget):
     def finished(self, *args):
         self.read_events()
         detail = bytes(self.process.readAllStandardError()).decode(errors="replace").strip()
-        result = self.result
-        if "path" not in result:
-            message = result.get("error") or detail or "압축 엔진이 중단되었습니다."
-            self.row.setText(3, "오류 · " + message)
-            self.row.setToolTip(3, message)
-            self.row.setForeground(3, QColor("#b1422e"))
-            self.errors += 1
-        else:
+        result = self.result or {"error": detail or "압축 엔진이 중단되었습니다."}
+        if self.output_dir and set(result) == {"error"}:
+            # The worker never reported a result or attempted a copy.
+            source, folder = self.books[self.index], self.output_dir
+
+            def save_original():
+                event = original_copy_event(source, folder, WORKER_FAILED)
+                self.original_copy_finished.emit({**result, **event})
+
+            self.row.setText(3, "오류 · 원본 사본 저장 중")
+            QThreadPool.globalInstance().start(save_original)
+            return
+        self.show_result(result)
+
+    def show_result(self, result):
+        path = result.get("path") or result.get("original_copy")
+        if path:
+            self.last_output = Path(path)
+            self.row.setData(0, Qt.ItemDataRole.UserRole, path)
+        if result.get("original_copy"):
+            self.copied += 1
+        if "before" in result:
             self.row.setText(1, size_text(result["before"]))
             self.row.setText(2, size_text(result["after"]))
-            if result["path"]:
-                self.last_output = Path(result["path"])
-                self.row.setData(0, Qt.ItemDataRole.UserRole, result["path"])
-                self.row.setText(3, f"{result['reduction']:.1f}% 절감")
-                self.row.setToolTip(3, result["path"] + "\n두 번 클릭하면 파일을 엽니다.")
-                self.row.setForeground(3, QColor(TEAL))
-                self.saved += 1
-                self.savings += result["before"] - result["after"]
-            else:
-                self.row.setText(3, "원본 유지")
-                self.row.setToolTip(3, "용량이 줄지 않아 사본을 저장하지 않았습니다.")
+        if "error" in result or "copy_error" in result:
+            messages = [result["error"]] if "error" in result else []
+            if "copy_error" in result:
+                messages.append("원본 사본 저장 실패 · " + result["copy_error"])
+            if path:
+                messages.append("원본 사본 저장 · " + path)
+            self.row.setText(3, "오류 · 원본 사본 저장" if path else "오류 · " + messages[0])
+            self.row.setToolTip(3, "\n".join(messages))
+            self.row.setForeground(3, QColor("#b1422e"))
+            self.errors += 1
+        elif result.get("path"):
+            self.row.setText(3, f"{result['reduction']:.1f}% 절감")
+            self.row.setToolTip(3, path + "\n두 번 클릭하면 파일을 엽니다.")
+            self.row.setForeground(3, QColor(TEAL))
+            self.saved += 1
+            self.savings += result["before"] - result["after"]
+        elif path:
+            self.row.setText(3, "원본 유지 · 사본 저장")
+            self.row.setToolTip(3, "용량이 줄지 않아 원본 사본을 저장했습니다.\n" + path)
+        else:
+            self.row.setText(3, "원본 유지")
+            self.row.setToolTip(3, "용량이 줄지 않아 사본을 저장하지 않았습니다.")
         self.index += 1
         self.run_next()
 

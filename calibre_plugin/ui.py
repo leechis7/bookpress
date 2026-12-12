@@ -7,17 +7,19 @@ from calibre.gui2.threaded_jobs import ThreadedJob
 from calibre.utils.config import JSONConfig
 from qt.core import QFileDialog, QInputDialog, QModelIndex
 
+from .engine import SUPPORTED_FORMATS
 from .engine.profiles import DEFAULT_MODE, PROFILES
 from .worker import export_books
 
 
 SAVE_TO_FOLDER = "폴더에 사본 저장"
 REPLACE_IN_LIBRARY = "서재 파일 교체 (원본 백업)"
+SUPPORTED_LABEL = "·".join(SUPPORTED_FORMATS)
 
 
 class BookpressAction(InterfaceAction):
     name = "Bookpress"
-    action_spec = ("Bookpress로 압축", "save.png", "선택한 PDF·EPUB을 압축", None)
+    action_spec = ("Bookpress로 압축", "save.png", f"선택한 {SUPPORTED_LABEL} 압축", None)
     dont_add_to = frozenset({"toolbar-device", "context-menu-device", "menubar-device"})
 
     def genesis(self):
@@ -44,9 +46,9 @@ class BookpressAction(InterfaceAction):
         db = self.gui.current_db.new_api
         selected = tuple(self.gui.library_view.get_selected_ids())
         books = [(book_id, db.field_for("title", book_id) or str(book_id), fmt)
-                 for book_id in selected for fmt in ("PDF", "EPUB") if db.has_format(book_id, fmt)]
+                 for book_id in selected for fmt in SUPPORTED_FORMATS if db.has_format(book_id, fmt)]
         if not books:
-            info_dialog(self.gui, "Bookpress", "서재에서 PDF 또는 EPUB이 있는 책을 선택하세요.", show=True)
+            info_dialog(self.gui, "Bookpress", f"서재에서 {SUPPORTED_LABEL} 파일이 있는 책을 선택하세요.", show=True)
             return
 
         labels = [profile.label for profile in PROFILES.values()]
