@@ -5,7 +5,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import SUPPORTED_FORMATS
+from . import SUPPORTED_FORMATS, __version__
 from .profiles import DEFAULT_MODE, PROFILES
 
 
@@ -27,6 +27,7 @@ def desktop():
 def main():
     formats = "·".join(SUPPORTED_FORMATS)
     parser = argparse.ArgumentParser(prog="bookpress", description=f"{formats} 전자책 압축")
+    parser.add_argument("--version", action="version", version=f"Bookpress {__version__}")
     parser.add_argument("files", type=Path, nargs="*", help=f"{formats} 파일")
     parser.add_argument("-m", "--mode", choices=PROFILES, default=DEFAULT_MODE,
                         help="압축 방식 (기본값 recommended)")

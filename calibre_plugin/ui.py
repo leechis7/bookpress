@@ -9,11 +9,12 @@ from qt.core import QFileDialog, QInputDialog, QModelIndex
 
 from .engine import SUPPORTED_FORMATS
 from .engine.profiles import DEFAULT_MODE, PROFILES
-from .worker import export_books
+from .worker import DEFAULT_MINIMUM_SAVINGS, export_books
 
 
 SAVE_TO_FOLDER = "폴더에 사본 저장"
 REPLACE_IN_LIBRARY = "서재 파일 교체 (원본 백업)"
+REPLACE_WITH_FOLDER_BACKUP = "서재 파일 교체 (원본을 다른 폴더에 저장)"
 SUPPORTED_LABEL = "·".join(SUPPORTED_FORMATS)
 
 
@@ -58,21 +59,33 @@ class BookpressAction(InterfaceAction):
         )
         if not accepted:
             return
+        minimum_savings, accepted = QInputDialog.getInt(
+            self.gui, "Bookpress · 최소 절감률", "서재 교체 시 이 비율(%)을 초과해 줄어든 파일만 교체합니다.",
+            DEFAULT_MINIMUM_SAVINGS, 0, 100,
+        )
+        if not accepted:
+            return
         destination, accepted = QInputDialog.getItem(
             self.gui, "Bookpress · 저장 방법", "압축 결과를 어디에 저장할까요?",
-            [SAVE_TO_FOLDER, REPLACE_IN_LIBRARY], 0, False,
+            [SAVE_TO_FOLDER, REPLACE_IN_LIBRARY, REPLACE_WITH_FOLDER_BACKUP], 2, False,
         )
         if not accepted:
             return
 
         folder = None
+        backup_folder = None
         refresh_ids = ()
         if destination == SAVE_TO_FOLDER:
             selected_folder = QFileDialog.getExistingDirectory(self.gui, "압축 사본 저장 폴더")
             if not selected_folder:
                 return
             folder = Path(selected_folder)
-        elif destination == REPLACE_IN_LIBRARY:
+        elif destination in (REPLACE_IN_LIBRARY, REPLACE_WITH_FOLDER_BACKUP):
+            if destination == REPLACE_WITH_FOLDER_BACKUP:
+                selected_folder = QFileDialog.getExistingDirectory(self.gui, "원본 백업을 저장할 폴더")
+                if not selected_folder:
+                    return
+                backup_folder = Path(selected_folder)
             refresh_ids = tuple(dict.fromkeys(book_id for book_id, _, _ in books))
         else:
             return
@@ -80,7 +93,8 @@ class BookpressAction(InterfaceAction):
         mode = tuple(PROFILES)[labels.index(label)]
         job = ThreadedJob(
             "bookpress", f"Bookpress · 파일 {len(books)}개 압축", export_books,
-            (db, books, folder, mode, self.plugin_path), {},
+            (db, books, folder, mode, self.plugin_path),
+            {"backup_folder": backup_folder, "minimum_savings": minimum_savings},
             Dispatcher(partial(self.compression_finished, db=db, refresh_ids=refresh_ids)),
             killable=False,
         )

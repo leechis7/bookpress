@@ -17,6 +17,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
+from bookpress import __version__
 from bookpress.gui import Window
 from test_azw3 import FIXTURE
 from test_compression import make_epub, make_pdf
@@ -35,6 +36,8 @@ def main():
     executable = Path(sys.argv[1]).resolve()
     if not executable.is_file():
         raise SystemExit(f"Executable not found: {executable}")
+    reported = subprocess.check_output([str(executable), "--version"], text=True, timeout=120)
+    assert reported.strip() == f"Bookpress {__version__}", reported
     app = QApplication([])
     with tempfile.TemporaryDirectory(prefix="bookpress-smoke-") as temporary:
         folder = Path(temporary) / "한글 경로 with spaces"

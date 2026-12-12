@@ -8,7 +8,7 @@ if errorlevel 1 goto :failed
 ".venv-build\Scripts\python.exe" scripts\build_windows.py
 if errorlevel 1 goto :failed
 echo.
-echo Ready: dist\Bookpress.exe
+echo Versioned release package: dist\release
 pause
 exit /b 0
 :failed

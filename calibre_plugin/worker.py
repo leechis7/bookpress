@@ -4,8 +4,11 @@ from tempfile import TemporaryDirectory
 
 from calibre.utils.filenames import sanitize_file_name
 
-from .engine.core import compress
+from .engine.core import compress, copy_original
 from .native import load_pymupdf
+
+
+DEFAULT_MINIMUM_SAVINGS = 10
 
 
 def _sha256(path):
@@ -41,13 +44,25 @@ def _put_format(db, book_id, fmt, path, digest):
         raise OSError(f"서재의 {fmt} 파일이 저장 결과와 일치하지 않습니다.")
 
 
-def replace_library_format(db, book_id, fmt, source, compressed):
+def _save_folder_backup(source, folder, digest):
+    path = copy_original(source, folder, "원본")
+    if _sha256(path) != digest:
+        raise OSError(f"폴더에 저장한 백업이 원본과 일치하지 않습니다. {path}")
+    return str(path)
+
+
+def replace_library_format(db, book_id, fmt, source, compressed, *, backup_folder=None):
     before, after = _sha256(source), _sha256(compressed)
-    # Serialize the last comparison, backup and replacement with Calibre's other writers.
+    # The input is already a private snapshot, so a slow external disk need not lock the library.
+    backup = _save_folder_backup(source, backup_folder, before) if backup_folder is not None else None
     with db.write_lock:
         if not db.has_format(book_id, fmt) or db.format_hash(book_id, fmt) != before:
-            raise ValueError("압축 중 서재 파일이 변경돼 교체하지 않았습니다.")
-        backup = _save_backup(db, book_id, fmt, source, before)
+            message = "작업 중 서재 파일이 변경돼 교체하지 않았습니다."
+            if backup is not None:
+                message += f" 백업 {backup}"
+            raise ValueError(message)
+        if backup is None:
+            backup = _save_backup(db, book_id, fmt, source, before)
         try:
             _put_format(db, book_id, fmt, compressed, after)
         except Exception as exc:
@@ -61,7 +76,8 @@ def replace_library_format(db, book_id, fmt, source, compressed):
     return backup
 
 
-def export_books(db, books, folder, mode, plugin_path, *, abort, log, notifications):
+def export_books(db, books, folder, mode, plugin_path, *, abort, log, notifications,
+                 backup_folder=None, minimum_savings=DEFAULT_MINIMUM_SAVINGS):
     saved = unchanged = failed = savings = 0
     details = []
     total = len(books)
@@ -80,8 +96,15 @@ def export_books(db, books, folder, mode, plugin_path, *, abort, log, notificati
                     raise ValueError("서재에서 파일을 복사할 수 없습니다.")
                 result = compress(source, mode, folder)
                 backup = None
-                if result.path is not None and folder is None:
-                    backup = replace_library_format(db, book_id, fmt, source, result.path)
+                keep_original = (
+                    folder is None
+                    and 100 * (result.before - result.after) <= minimum_savings * result.before
+                )
+                if result.path is not None and folder is None and not keep_original:
+                    if backup_folder is not None:
+                        notifications.put((index / total, f"{label} · 원본 백업 중"))
+                    backup = replace_library_format(db, book_id, fmt, source, result.path,
+                                                    backup_folder=backup_folder)
         except Exception as exc:
             failed += 1
             message = f"{label} · 오류 · {exc}"
@@ -90,6 +113,9 @@ def export_books(db, books, folder, mode, plugin_path, *, abort, log, notificati
             if result.path is None:
                 unchanged += 1
                 message = f"{label} · 용량 변화 없음"
+            elif keep_original:
+                unchanged += 1
+                message = f"{label} · 원본 유지 · 절감률 {result.reduction:.2f}% (기준 {minimum_savings}% 이하)"
             else:
                 saved += 1
                 savings += result.before - result.after

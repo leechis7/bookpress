@@ -15,7 +15,24 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.read.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the Bookpress version
+        id: read
+        run: |
+          version=$(python3 -c 'from bookpress import __version__; print(__version__)')
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Bookpress $version does not match tag $GITHUB_REF_NAME"
+            exit 1
+          fi
+          printf 'number=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
   standalone:
+    needs: version
     if: ${{ !inputs.calibre_only }}
     name: Standalone (${{ matrix.target }})
     strategy:
@@ -48,25 +65,6 @@ jobs:
           python -m pip install --only-binary=:all: -r requirements-build.txt
       - name: Test, build, and verify the app
         run: python scripts/build_app.py
-      - name: Package the verified app
-        shell: bash
-        env:
-          BOOKPRESS_TARGET: ${{ matrix.target }}
-        run: |
-          python scripts/collect_release_notices.py
-          mkdir dist/release
-          case "$RUNNER_OS" in
-            Windows)
-              python -m zipfile -c "dist/release/Bookpress-$BOOKPRESS_TARGET.zip" dist/Bookpress.exe dist/notices
-              ;;
-            Linux)
-              tar -czf "dist/release/Bookpress-$BOOKPRESS_TARGET.tar.gz" -C dist Bookpress notices
-              ;;
-            macOS)
-              tar -czf "dist/release/Bookpress-$BOOKPRESS_TARGET.tar.gz" -C dist Bookpress.app notices
-              ;;
-          esac
-          python -c 'from pathlib import Path; from hashlib import file_digest; p, = Path("dist/release").iterdir(); f = p.open("rb"); checksum = file_digest(f, "sha256").hexdigest(); f.close(); p.with_name(p.name + ".sha256").write_text(f"{checksum}  {p.name}\n", encoding="ascii")'
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.target }}
@@ -76,19 +74,20 @@ jobs:
           compression-level: 0
 
   standalone-artifact:
-    needs: standalone
+    needs: [version, standalone]
     runs-on: ubuntu-24.04
     steps:
       - name: Assemble standalone downloads
         uses: actions/upload-artifact/merge@v4
         with:
-          name: Bookpress-Standalone
+          name: Bookpress-Standalone-v${{ needs.version.outputs.number }}
           pattern: package-*
           delete-merged: true
           retention-days: 30
           compression-level: 0
 
   calibre:
+    needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -110,16 +109,17 @@ jobs:
       - name: Verify plugin in an isolated Calibre library
         env:
           QT_QPA_PLATFORM: offscreen
+          BOOKPRESS_VERSION: ${{ needs.version.outputs.number }}
         run: |
           export CALIBRE_CONFIG_DIRECTORY="$RUNNER_TEMP/calibre-config"
           export CALIBRE_CACHE_DIRECTORY="$RUNNER_TEMP/calibre-cache"
-          "$RUNNER_TEMP/calibre/calibre-customize" -a dist/Bookpress-Calibre.zip
+          "$RUNNER_TEMP/calibre/calibre-customize" -a "dist/Bookpress-Calibre-v$BOOKPRESS_VERSION.zip"
           "$RUNNER_TEMP/calibre/calibre-debug" -e scripts/smoke_calibre_plugin.py
       - name: Upload installable plugin ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Bookpress-Calibre
-          path: dist/Bookpress-Calibre.zip
+          name: Bookpress-Calibre-v${{ needs.version.outputs.number }}
+          path: dist/Bookpress-Calibre-v${{ needs.version.outputs.number }}.zip
           if-no-files-found: error
           retention-days: 30
           compression-level: 0

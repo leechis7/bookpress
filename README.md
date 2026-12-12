@@ -20,16 +20,19 @@ Windows·Linux·macOS 독립 앱과 Calibre 설치용 ZIP은 [GitHub Releases](h
 
 ## Calibre 플러그인 설치 및 사용
 
-[Bookpress-Calibre.zip 다운로드](https://github.com/leechis7/bookpress/releases/latest/download/Bookpress-Calibre.zip)
+[최신 릴리스에서 Calibre 플러그인 ZIP 다운로드](https://github.com/leechis7/bookpress/releases/latest)
 
 Calibre 8 이상에서 **환경설정 → 플러그인 → 파일에서 플러그인 불러오기**를 열고, 받은 ZIP을 그대로 선택합니다. Calibre를 재시작하면 상단 도구 모음과 서재 책의 우클릭 메뉴에 **Bookpress로 압축**이 추가됩니다. 이후 표시 위치는 **환경설정 → 도구 모음 및 메뉴**에서 바꿀 수 있습니다.
 
-서재에서 PDF·EPUB·AZW3가 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. 압축 방식을 고른 다음 아래 두 가지 중 하나를 선택합니다. 한 책에 지원 형식이 여러 개 있으면 모두 처리하며, 용량이 줄어든 파일만 저장하거나 교체합니다.
+서재에서 PDF·EPUB·AZW3가 있는 책을 선택하고 **Bookpress로 압축**을 누릅니다. **압축 방식 → 최소 절감률 → 저장 방법** 순서로 선택합니다. 저장 방법은 아래 세 가지이며, 폴더가 필요한 경우 마지막에 선택합니다. 한 책에 지원 형식이 여러 개 있으면 모두 처리합니다.
 
-- **폴더에 사본 저장**이 기본 선택입니다. 지정한 폴더에 압축 사본을 저장합니다.
-- **서재 파일 교체 (원본 백업)**는 기존 책의 같은 형식을 교체합니다. 먼저 `ORIGINAL_PDF`, `ORIGINAL_EPUB`, `ORIGINAL_AZW3` 중 해당 형식의 백업을 만들고 검증합니다. 이미 다른 버전의 Calibre 백업이 있으면 해당 백업을 유지하고 교체 직전 파일은 책 폴더의 `data/Bookpress`에 보관합니다. 결과 상세에서 파일별 백업 위치를 확인할 수 있습니다.
+- **폴더에 사본 저장**은 지정한 폴더에 압축 사본을 저장합니다.
+- **서재 파일 교체 (원본 백업)**는 `ORIGINAL_PDF`, `ORIGINAL_EPUB`, `ORIGINAL_AZW3` 중 해당 형식의 백업을 서재에 만들고 검증한 뒤 교체합니다. 이미 다른 버전의 Calibre 백업이 있으면 해당 백업을 유지하고 교체 직전 파일은 책 폴더의 `data/Bookpress`에 보관합니다.
+- **서재 파일 교체 (원본을 다른 폴더에 저장)**가 기본 선택입니다. 지정한 폴더에 `책 제목 [서재 번호]_원본.azw3`처럼 원본 사본을 저장하고 검증한 뒤 서재의 같은 형식을 교체합니다. 이름이 겹치면 번호를 붙여 이전 백업을 보존합니다. 결과 상세에서 백업 경로를 확인할 수 있습니다.
 
-원본으로 돌아가려면 Calibre 책 상세의 형식 목록에서 해당 `ORIGINAL_` 항목을 우클릭해 **복원**합니다. 복원 후에는 Calibre가 해당 항목을 제거합니다. `data/Bookpress`에 있는 직전 버전은 같은 책에 원래 형식으로 다시 추가할 수 있습니다. 백업도 디스크 공간을 차지하므로, 서재에서 사용하는 전체 용량은 줄지 않을 수 있습니다.
+**최소 절감률**의 기본값은 **10%**이며, 두 서재 교체 방식에 적용됩니다. 압축 결과가 설정값 이하로 줄어든 파일은 원본을 유지하며, 결과 상세에서 실제 절감률을 확인할 수 있습니다. **0%**로 설정하면 용량이 줄어든 파일을 모두 교체할 수 있습니다. 폴더에 압축 사본을 저장할 때는 용량이 줄어든 파일을 모두 저장합니다.
+
+서재 안에 만든 백업은 Calibre 책 상세의 형식 목록에서 해당 `ORIGINAL_` 항목을 우클릭해 **복원**합니다. 복원 후에는 Calibre가 해당 항목을 제거합니다. 별도 폴더나 `data/Bookpress`에 저장한 원본은 Calibre의 **메타데이터 편집**에서 같은 책에 원래 형식으로 추가해 복원할 수 있습니다. 서재 안에 백업하면 백업 파일도 서재 용량에 포함됩니다.
 
 플러그인은 독립 앱과 같은 압축 엔진을 Calibre 안에서 실행합니다. 첫 PDF 압축 때 ZIP에 포함된 운영체제별 PyMuPDF를 Calibre 캐시에 풉니다. ZIP에는 Windows x64, Linux x64·ARM64, macOS Intel·Apple Silicon용 휠과 라이선스 사본이 들어 있습니다. [PyMuPDF 라이선스 및 소스](https://pypi.org/project/PyMuPDF/1.27.2.3/)
 
@@ -80,18 +83,18 @@ Calibre 설치용 ZIP만 필요하면 **Build only the Calibre plugin**을 선�
 
 | 아티팩트 | 사용 방법 | 지원 형식 |
 |---|---|---|
-| `Bookpress-Standalone` | 운영체제에 맞는 Windows x64, Linux x64, macOS Apple Silicon 또는 macOS Intel 패키지를 풀어서 실행 | PDF, EPUB, AZW3 |
-| `Bookpress-Calibre` | 다운로드한 아티팩트를 풀고 그 안의 `Bookpress-Calibre.zip`을 Calibre에 설치 | PDF, EPUB, AZW3 |
+| `Bookpress-Standalone-vX.Y.Z` | 운영체제에 맞는 Windows x64, Linux x64, macOS Apple Silicon 또는 macOS Intel 패키지를 풀어서 실행 | PDF, EPUB, AZW3 |
+| `Bookpress-Calibre-vX.Y.Z` | 다운로드한 아티팩트를 풀고 그 안의 `Bookpress-Calibre-vX.Y.Z.zip`을 Calibre에 설치 | PDF, EPUB, AZW3 |
 
-독립 앱에는 플랫폼별 SHA-256 확인 파일이 포함됩니다. `v`로 시작하는 태그를 푸시할 때도 빌드하며, 결과는 30일 보관합니다.
+두 빌드 모두 `bookpress/__init__.py`의 버전을 파일명에 사용합니다. 독립 앱에는 플랫폼별 SHA-256 확인 파일이 포함됩니다. `vX.Y.Z` 태그로 빌드할 때는 소스의 버전과 태그를 일치시킵니다. Actions 결과는 30일 보관합니다.
 
 - **Windows**는 `Bookpress.exe`를 엽니다.
-- **Linux**는 `tar -xzf Bookpress-Linux-x64.tar.gz`로 압축을 풀고 `./Bookpress`를 실행합니다. Ubuntu 24.04 기반 데스크톱 환경에서 빌드하며 Qt용 시스템 라이브러리가 필요합니다.
+- **Linux**는 `Bookpress-Linux-x64-vX.Y.Z.tar.gz`를 풀고 `./Bookpress`를 실행합니다. Ubuntu 24.04 기반 데스크톱 환경에서 빌드하며 Qt용 시스템 라이브러리가 필요합니다.
 - **macOS**는 CPU에 맞는 묶음을 풀고 `Bookpress.app`을 엽니다. 빌드에는 Apple 공증이 포함되지 않습니다.
 
 ### Calibre 플러그인 직접 빌드
 
-개발용 ZIP은 pip가 있는 Python에서 `python3 scripts/build_calibre_plugin.py`로 만듭니다. 처음 빌드에는 PyPI에서 플랫폼별 휠을 받을 인터넷 연결이 필요합니다. 출력은 `dist/Bookpress-Calibre.zip`입니다.
+개발용 ZIP은 pip가 있는 Python에서 `python3 scripts/build_calibre_plugin.py`로 만듭니다. 처음 빌드에는 PyPI에서 플랫폼별 휠을 받을 인터넷 연결이 필요합니다. 출력은 `dist/Bookpress-Calibre-vX.Y.Z.zip`입니다.
 
 ### Linux 또는 macOS에서 독립 앱 빌드
 
@@ -101,14 +104,14 @@ python3 -m venv .venv-build
 .venv-build/bin/python scripts/build_app.py
 ```
 
-빌드 결과는 Linux에서 `dist/Bookpress`, macOS에서 `dist/Bookpress.app`에 생성됩니다.
+실행 파일은 Linux에서 `dist/Bookpress`, macOS에서 `dist/Bookpress.app`에 생성됩니다. 버전과 아키텍처가 붙은 배포용 압축 파일과 SHA-256 확인 파일은 `dist/release/`에 생성됩니다.
 
 ### Windows PC에서 직접 빌드
 
 빌드할 Windows PC에 **64비트 x64 Python 3.11 이상**을 설치하고 프로젝트 폴더의
 `build-windows.cmd`를 두 번 클릭합니다. 처음 빌드할 때는 패키지를 내려받기 위한
 인터넷 연결이 필요합니다. 별도의 `.venv-build` 환경에서 테스트, 패키징, 실행 파일
-검증을 차례로 수행하며 성공하면 `dist\Bookpress.exe`가 생성됩니다.
+검증을 차례로 수행하며 성공하면 `dist\Bookpress.exe`와 `dist\release\Bookpress-Windows-x64-vX.Y.Z.zip`이 생성됩니다.
 
 생성된 `Bookpress.exe` 한 파일을 Windows PC로 복사해 실행할 수 있습니다.
 사용하는 PC에는 Python이나 Calibre를 설치할 필요가 없습니다. 더블클릭하면

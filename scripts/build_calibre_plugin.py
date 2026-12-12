@@ -10,9 +10,13 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from bookpress import __version__
+
 PLUGIN_FILES = ("__init__.py", "plugin-import-name-bookpress.txt", "ui.py", "worker.py", "native.py")
 ENGINE_FILES = ("__init__.py", "azw3.py", "core.py", "epub.py", "images.py", "pdf.py", "profiles.py")
-VERSION = "1.27.2.3"
+PYMUPDF_VERSION = "1.27.2.3"
 # SHA-256 values from https://pypi.org/project/PyMuPDF/1.27.2.3/#files
 WHEELS = {
     "win32-x86_64": ("win_amd64", "d20f68ef15195e073071dbc4ae7455257c7889af7584e39df490c0a92728526e"),
@@ -27,9 +31,9 @@ def fetch_wheel(key, target, digest, directory):
     subprocess.run([
         sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:",
         "--platform", target, "--python-version", "3.10", "--implementation", "cp",
-        "--abi", "abi3", "--dest", str(directory), f"PyMuPDF=={VERSION}",
+        "--abi", "abi3", "--dest", str(directory), f"PyMuPDF=={PYMUPDF_VERSION}",
     ], check=True)
-    wheel = directory / f"pymupdf-{VERSION}-cp310-abi3-{target}.whl"
+    wheel = directory / f"pymupdf-{PYMUPDF_VERSION}-cp310-abi3-{target}.whl"
     with wheel.open("rb") as stream:
         if file_digest(stream, "sha256").hexdigest() != digest:
             raise ValueError(f"Wheel checksum mismatch: {wheel.name}")
@@ -37,7 +41,7 @@ def fetch_wheel(key, target, digest, directory):
 
 
 def main():
-    output = ROOT / "dist" / "Bookpress-Calibre.zip"
+    output = ROOT / "dist" / f"Bookpress-Calibre-v{__version__}.zip"
     output.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix="bookpress-wheels-") as scratch:
         directory = Path(scratch)

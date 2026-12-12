@@ -1,15 +1,18 @@
 """Run with calibre-debug after installing the plugin into an isolated config."""
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from hashlib import sha256
 import os
 from pathlib import Path
 import platform
+from queue import Queue
 from random import Random
 from struct import pack_into, unpack_from
 import sys
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 from calibre.customize.ui import initialized_plugins
@@ -63,6 +66,148 @@ def make_pdf(path):
         data.extend(b"%010d 00000 n \n" % offset)
     data.extend(b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref))
     path.write_bytes(data)
+
+
+def check_folder_backup(ui, action, app, jobs, root, book_id, original):
+    from calibre_plugins.bookpress import worker
+
+    db = action.gui.current_db.new_api
+    action.gui.library_view.get_selected_ids = lambda: (book_id,)
+    folder = root / "별도 원본 폴더"
+    folder.mkdir()
+    filename = f"한글 제목 [{book_id}]_원본"
+    existing = folder / f"{filename}.azw3"
+    existing.write_bytes(b"existing backup")
+    steps = []
+
+    def choose_default(*args):
+        selected = args[3][args[4]]
+        if args[1] == "Bookpress · 저장 방법":
+            if hasattr(ui, "DEFAULT_MINIMUM_SAVINGS"):
+                check(steps == ["mode", "minimum"], steps)
+            steps.append("destination")
+            check(selected == ui.REPLACE_WITH_FOLDER_BACKUP, "Folder backup is not the default")
+            return selected, True
+        steps[:] = ["mode"]
+        return "권장 압축", True
+
+    def choose_minimum(*args):
+        check(args[3:6] == (10, 0, 100), "Expected a default minimum of 10%")
+        steps.append("minimum")
+        return minimum, confirmed
+
+    with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=choose_default, getInt=choose_minimum)), \
+         patch.object(ui, "QFileDialog") as dialog, patch.object(ui, "info_dialog") as result_dialog:
+        count = len(jobs)
+        if hasattr(ui, "DEFAULT_MINIMUM_SAVINGS"):
+            minimum, confirmed = 10, False
+            action.qaction.trigger()
+            check(len(jobs) == count, "Cancelling the minimum queued a replacement")
+            check(steps == ["mode", "minimum"], steps)
+            dialog.getExistingDirectory.assert_not_called()
+
+        minimum, confirmed = 10, True
+        dialog.getExistingDirectory.return_value = ""
+        action.qaction.trigger()
+        check(len(jobs) == count, "Cancelling the backup folder queued a replacement")
+
+        dialog.getExistingDirectory.return_value = str(folder)
+        if hasattr(ui, "DEFAULT_MINIMUM_SAVINGS"):
+            minimum = 100
+            with patch.object(worker, "copy_original") as copy:
+                action.qaction.trigger()
+                jobs[-1].start_work()
+                app.processEvents()
+                copy.assert_not_called()
+            check(jobs[-1].result[:3] == (0, len(original), 0), jobs[-1].result)
+            check("기준 100% 이하" in result_dialog.call_args.kwargs["det_msg"], "Missing the minimum in the result")
+            minimum = 10
+        with patch.object(worker, "copy_original", return_value=existing):
+            action.qaction.trigger()
+            jobs[-1].start_work()
+            app.processEvents()
+        check(jobs[-1].result[:3] == (0, 0, len(original)), jobs[-1].result)
+        for fmt, digest in original.items():
+            check(db.format_hash(book_id, fmt) == digest, f"Unverified backup replaced {fmt}")
+
+        copy_started, release_copy = Event(), Event()
+        original_copy = worker.copy_original
+
+        def slow_copy(*args):
+            copy_started.set()
+            check(release_copy.wait(10), "Backup test did not release the copy")
+            return original_copy(*args)
+
+        action.qaction.trigger()
+        with patch.object(worker, "copy_original", side_effect=slow_copy), ThreadPoolExecutor(2) as pool:
+            job = pool.submit(jobs[-1].start_work)
+            try:
+                check(copy_started.wait(5), "The folder backup did not start")
+                library_read = pool.submit(db.format_hash, book_id, "AZW3")
+                try:
+                    digest = library_read.result(timeout=3)
+                except TimeoutError as error:
+                    raise RuntimeError("A slow folder backup blocked reads from the Calibre library") from error
+                check(digest == original["AZW3"], "The library changed before the backup finished")
+            finally:
+                release_copy.set()
+            job.result(timeout=15)
+        app.processEvents()
+        check(not jobs[-1].failed and jobs[-1].result[:3] == (len(original), 0, 0), jobs[-1].result)
+
+    check(existing.read_bytes() == b"existing backup", "An existing folder backup was overwritten")
+    for fmt, digest in original.items():
+        number = " (2)" if fmt == "AZW3" else ""
+        backup = folder / f"{filename}{number}.{fmt.lower()}"
+        check(sha256(backup.read_bytes()).hexdigest() == digest, f"Invalid {fmt} folder backup")
+        check(db.format_hash(book_id, fmt) != digest, f"Library {fmt} was not replaced")
+        check(not db.has_format(book_id, f"ORIGINAL_{fmt}"), f"Unexpected internal {fmt} backup")
+        check(str(backup) in result_dialog.call_args.kwargs["det_msg"], f"Missing {fmt} backup path")
+        check(db.add_format(book_id, fmt, str(backup), replace=True, run_hooks=False), f"Could not restore {fmt}")
+        check(db.format_hash(book_id, fmt) == digest, f"Folder restore changed {fmt}")
+
+    source = folder / f"{filename} (2).azw3"
+    compressed = worker.compress(source, "recommended", root).path
+    edited = worker.compress(source, "extreme", root).path
+
+    def edit_during_backup(*args):
+        backup = original_copy(*args)
+        check(db.add_format(book_id, "AZW3", str(edited), replace=True, run_hooks=False), "Could not edit AZW3")
+        return backup
+
+    with patch.object(worker, "copy_original", side_effect=edit_during_backup):
+        try:
+            worker.replace_library_format(db, book_id, "AZW3", source, compressed, backup_folder=folder)
+        except ValueError as error:
+            check(str(folder) in str(error), "The verified backup location was not reported")
+        else:
+            raise RuntimeError("Replacement accepted a library edit made during the folder backup")
+    check(db.format_hash(book_id, "AZW3") == sha256(edited.read_bytes()).hexdigest(), "Library edit was overwritten")
+    check(db.add_format(book_id, "AZW3", str(source), replace=True, run_hooks=False), "Could not restore AZW3")
+    print("PASS: external backup, concurrent library reads and edits, verification, collisions and restore")
+
+
+def check_replacement_threshold(db, book_id, root):
+    from calibre_plugins.bookpress import worker
+    from calibre_plugins.bookpress.engine.core import Result
+
+    books = [(book_id, "한글 제목", "AZW3")]
+    candidate = root / "compressed.azw3"
+    for backup_folder in (None, root / "threshold backups"):
+        for after in (901, 900, 899):
+            should_replace = after == 899
+            with patch.object(worker, "compress", return_value=Result(candidate, 1000, after)), \
+                 patch.object(worker, "replace_library_format", return_value="backup.azw3") as replace:
+                result = worker.export_books(db, books, None, "recommended", None, abort=Event(), log=Mock(),
+                                             notifications=Queue(), backup_folder=backup_folder)
+                check(result[:4] == (int(should_replace), int(not should_replace), 0,
+                      1000 - after if should_replace else 0), result)
+                if should_replace:
+                    replace.assert_called_once()
+                else:
+                    replace.assert_not_called()
+                    check("기준 10% 이하" in result[-1][0], result)
+    print("PASS: 9.9% and 10% kept, 10.1% replaced, both backup locations")
 
 
 def main():
@@ -147,7 +292,7 @@ def main():
             return (destination if args[1] == "Bookpress · 저장 방법" else mode), True
 
         destination = getattr(ui, "SAVE_TO_FOLDER", "")
-        with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=save_choice)), \
+        with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=save_choice, getInt=lambda *args: (100, True))), \
              patch.object(ui, "QFileDialog", SimpleNamespace(getExistingDirectory=lambda *args: str(out))), \
              patch.object(ui, "info_dialog") as result_dialog:
             for index, mode in enumerate(("무손실 압축", "권장 압축", "권장 압축")):
@@ -194,11 +339,16 @@ def main():
         if plugin.version >= (0, 2, 0):
             def choose_replace(*args):
                 if args[1] == "Bookpress · 저장 방법":
-                    check(args[4] == 0, "Replacing should not be selected by default")
+                    default = getattr(ui, "REPLACE_WITH_FOLDER_BACKUP", ui.SAVE_TO_FOLDER)
+                    check(args[3][args[4]] == default, "Incorrect default save method")
                     return ui.REPLACE_IN_LIBRARY, True
                 return mode, True
 
-            with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=choose_replace)), \
+            def choose_minimum(*args):
+                check(args[3:6] == (10, 0, 100), "Expected a default minimum of 10%")
+                return 10, True
+
+            with patch.object(ui, "QInputDialog", SimpleNamespace(getItem=choose_replace, getInt=choose_minimum)), \
                  patch.object(ui, "QFileDialog") as folder_dialog, \
                  patch.object(ui, "info_dialog") as result_dialog:
                 mode = "무손실 압축"
@@ -241,6 +391,11 @@ def main():
             for fmt, digest in original.items():
                 check(db.restore_original_format(good, f"ORIGINAL_{fmt}"), f"Could not restore {fmt}")
                 check(db.format_hash(good, fmt) == digest, f"Restored {fmt} did not match the original")
+
+            if hasattr(ui, "REPLACE_WITH_FOLDER_BACKUP"):
+                check_folder_backup(ui, action, app, jobs, root, good, original)
+            if hasattr(ui, "DEFAULT_MINIMUM_SAVINGS"):
+                check_replacement_threshold(db, good, root)
 
             from calibre_plugins.bookpress.worker import replace_library_format
 
